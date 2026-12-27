@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cladding Power Stripper — BPM Simulation</title>
+<style>
+  :root{
+    --bg:#101418; --card:#171d24; --text:#e8edf2; --muted:#93a1b0;
+    --line:#28323d; --accent:#ffb454; --accent2:#57c7ff; --danger:#ff7a6b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-size:14px;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans KR",sans-serif}
+  .wrap{width:min(1080px,96%);margin:auto;padding:22px 0 40px}
+  h1{margin:0 0 4px;font-size:22px;letter-spacing:-.5px}
+  .sub{color:var(--muted);margin:0 0 16px;line-height:1.5}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+  .controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 14px}
+  label{display:block;color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.3px;margin-bottom:4px}
+  input{width:100%;background:#0d1116;color:var(--text);border:1px solid var(--line);
+    border-radius:8px;padding:8px 10px;font-size:14px}
+  input:focus{outline:2px solid var(--accent2);outline-offset:1px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px}
+  button{background:var(--accent);color:#1a1206;border:0;border-radius:999px;
+    padding:9px 20px;font-size:14px;font-weight:800;cursor:pointer}
+  button.ghost{background:transparent;color:var(--muted);border:1px solid var(--line);font-weight:700}
+  button:hover{filter:brightness(1.08)}
+  .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+  .metric{background:#0d1116;border:1px solid var(--line);border-radius:12px;padding:12px}
+  .metric .k{color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.3px}
+  .metric .v{font-size:24px;font-weight:900;margin-top:2px}
+  .metric .u{color:var(--muted);font-size:12px;font-weight:600}
+  canvas.plot{width:100%;height:auto;display:block;background:#000;border-radius:10px}
+  .axis{display:flex;justify-content:space-between;color:var(--muted);font-size:11px;margin-top:5px}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-top:8px}
+  .sw{display:inline-block;width:18px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+  .note{color:var(--muted);line-height:1.65}
+  .note b{color:var(--text)}
+  .warn{color:var(--danger);font-weight:700}
+  code{background:#0d1116;border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Cladding Power Stripper — BPM</h1>
+  <p class="sub">Beam Propagation Method simulation of cladding light leaking out through a
+  high-index stripper coating. 1D transverse (slab) analogue of the fiber, paraxial
+  finite-difference BPM with Crank–Nicolson stepping and absorbing boundaries.
+  Default geometry: 400 µm diameter fiber, 8 cm long (70 mm stripper section). Other numbers are editable starting values.</p>
+
+  <div class="card">
+    <div class="controls">
+      <div><label>WAVELENGTH (nm)</label><input id="lambdaNm" type="number" step="1" value="1064"></div>
+      <div><label>CORE DIAMETER (µm)</label><input id="coreDia" type="number" step="1" value="20"></div>
+      <div><label>CLADDING DIAMETER (µm)</label><input id="cladDia" type="number" step="1" value="400"></div>
+      <div><label>n CORE</label><input id="nCore" type="number" step="0.001" value="1.452"></div>
+      <div><label>n CLADDING</label><input id="nClad" type="number" step="0.001" value="1.444"></div>
+      <div><label>n COATING (normal)</label><input id="nCoatLow" type="number" step="0.001" value="1.370"></div>
+      <div><label>n COATING (stripper)</label><input id="nCoatHigh" type="number" step="0.001" value="1.460"></div>
+      <div><label>TOTAL LENGTH (mm)</label><input id="totalMm" type="number" step="1" value="80"></div>
+      <div><label>STRIPPER START (mm)</label><input id="stripStartMm" type="number" step="0.5" value="5"></div>
+      <div><label>STRIPPER LENGTH (mm)</label><input id="stripLenMm" type="number" step="0.5" value="70"></div>
+      <div><label>LAUNCH OFFSET (µm)</label><input id="launchOffset" type="number" step="1" value="100"></div>
+      <div><label>LAUNCH WIDTH w₀ (µm)</label><input id="launchWidth" type="number" step="1" value="60"></div>
+      <div><label>LAUNCH ANGLE (° in cladding)</label><input id="launchAngle" type="number" step="0.5" value="2"></div>
+      <div><label>STEP dz (µm)</label><input id="dzUm" type="number" step="0.5" value="10"></div>
+    </div>
+    <div class="row">
+      <button id="run">Run BPM</button>
+      <button class="ghost" id="presetClad">Preset: cladding launch</button>
+      <button class="ghost" id="presetCore">Preset: core launch</button>
+      <span id="status" class="note"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="metrics">
+      <div class="metric"><div class="k">STRIPPING (fiber power, stripper in → out)</div>
+        <div class="v"><span id="mStrip">–</span> <span class="u">dB</span></div></div>
+      <div class="metric"><div class="k">FIBER POWER REMAINING (end)</div>
+        <div class="v"><span id="mRemain">–</span> <span class="u">% of input</span></div></div>
+      <div class="metric"><div class="k">CORE POWER (end)</div>
+        <div class="v"><span id="mCore">–</span> <span class="u">% of input</span></div></div>
+      <div class="metric"><div class="k">GRID dx</div>
+        <div class="v"><span id="mDx">–</span> <span class="u">µm</span></div></div>
+    </div>
+    <p id="gridWarn" class="warn" style="display:none;margin:10px 0 0"></p>
+  </div>
+
+  <div class="card">
+    <canvas id="heat" class="plot" width="1000" height="430"></canvas>
+    <div class="axis"><span>z = 0</span><span>intensity |u(x,z)|², log scale, axes not to scale · horizontal lines: core / cladding boundary · shaded band: stripper</span><span id="zEnd">z</span></div>
+  </div>
+
+  <div class="card">
+    <canvas id="chart" class="plot" width="1000" height="300" style="background:#0d1116"></canvas>
+    <div class="legend">
+      <span><span class="sw" style="background:#ffb454"></span>power inside fiber (core+cladding)</span>
+      <span><span class="sw" style="background:#57c7ff"></span>power inside core</span>
+      <span>shaded band: stripper section</span>
+    </div>
+  </div>
+
+  <div class="card note">
+    <b>Model.</b> Field <code>E = u(x,z)·exp(i·k₀·n₀·z)</code> with reference index
+    <code>n₀ = n_cladding</code>. Paraxial equation
+    <code>∂u/∂z = i/(2k₀n₀)·∂²u/∂x² + i·k₀(n²−n₀²)/(2n₀)·u</code>,
+    solved by Crank–Nicolson finite differences (grid auto-sized to keep dx ≲ 0.3 µm).
+    Outside the cladding sits the coating: low index normally (cladding light stays guided),
+    high index in the stripper section (cladding light refracts out and is absorbed at the
+    domain edge).<br><br>
+    <b>Limits of v1.</b> This is a 1D slab analogue, not the round fiber, and paraxial BPM
+    underestimates very high-angle cladding modes. Use it for trends — stripper length,
+    coating index, launch condition — then we refine: radial geometry, wide-angle BPM,
+    and heat deposited in the coating. Stripping depends strongly on the launch angle: low-angle cladding light is the hardest to strip, so sweep the angle before trusting a single number.
+  </div>
+</div>
+
+<script id="solver">
+"use strict";
+/* Pure solver, no DOM. All lengths in metres inside.
+   params: lambda, coreR, cladR, nCore, nClad, nCoatLow, nCoatHigh,
+           total, stripStart, stripLen, launchOffset, launchWidth, dz, N */
+function solveBPM(p) {
+  const N = p.N || 1024;
+  const half = p.cladR * 2.4;                 // transverse half-width
+  const dx = 2 * half / (N - 1);
+  const steps = Math.max(1, Math.round(p.total / p.dz));
+  const dz = p.total / steps;
+  const k0 = 2 * Math.PI / p.lambda;
+  const n0 = p.nClad;
+
+  const x = new Float64Array(N);
+  for (let i = 0; i < N; i++) x[i] = -half + i * dx;
+
+  // index profile for a coating index nCoat; complex n in absorbing edge layers
+  function profile(nCoat) {
+    const nRe = new Float64Array(N), nIm = new Float64Array(N);
+    const absorbStart = half * 0.82, kappaMax = 0.03;
+    for (let i = 0; i < N; i++) {
+      const ax = Math.abs(x[i]);
+      nRe[i] = ax <= p.coreR ? p.nCore : (ax <= p.cladR ? p.nClad : nCoat);
+      if (ax > absorbStart) {
+        const t = (ax - absorbStart) / (half - absorbStart);
+        nIm[i] = kappaMax * t * t;
+      }
+    }
+    return { nRe, nIm };
+  }
+
+  // Operator L: du/dz = L u, tridiagonal. Off-diagonal is constant:
+  //   o = i / (2 k0 n0 dx^2)
+  // Diagonal: d_i = -2o + i k0 (n_i^2 - n0^2) / (2 n0)
+  const oRe = 0, oIm = 1 / (2 * k0 * n0 * dx * dx);
+  function diagFor(prof) {
+    const dRe = new Float64Array(N), dIm = new Float64Array(N);
+    const c = k0 / (2 * n0);
+    for (let i = 0; i < N; i++) {
+      const a = prof.nRe[i], b = prof.nIm[i];
+      const sqRe = a * a - b * b - n0 * n0, sqIm = 2 * a * b;
+      // i*c*(sqRe + i sqIm) = -c*sqIm + i c*sqRe ; plus -2o = -2i*oIm
+      dRe[i] = -c * sqIm;
+      dIm[i] = c * sqRe - 2 * oIm;
+    }
+    return { dRe, dIm };
+  }
+
+  // Crank-Nicolson matrices A = I - dz/2 L(z+dz), B = I + dz/2 L(z).
+  // Precompute Thomas factorisation of A for each region (normal / stripper).
+  function factorA(diag) {
+    const aORe = -dz / 2 * oRe, aOIm = -dz / 2 * oIm;      // A off-diagonal
+    const cpRe = new Float64Array(N), cpIm = new Float64Array(N);
+    const denRe = new Float64Array(N), denIm = new Float64Array(N);
+    for (let i = 0; i < N; i++) {
+      const aDRe = 1 - dz / 2 * diag.dRe[i], aDIm = -dz / 2 * diag.dIm[i];
+      let rRe = aDRe, rIm = aDIm;
+      if (i > 0) {  // r = aD - aO * c'[i-1]
+        rRe -= aORe * cpRe[i - 1] - aOIm * cpIm[i - 1];
+        rIm -= aORe * cpIm[i - 1] + aOIm * cpRe[i - 1];
+      }
+      denRe[i] = rRe; denIm[i] = rIm;
+      const m = rRe * rRe + rIm * rIm;                      // c' = aO / r
+      cpRe[i] = (aORe * rRe + aOIm * rIm) / m;
+      cpIm[i] = (aOIm * rRe - aORe * rIm) / m;
+    }
+    return { aORe, aOIm, cpRe, cpIm, denRe, denIm };
+  }
+  function applyB(diag, uRe, uIm, outRe, outIm) {
+    const bORe = dz / 2 * oRe, bOIm = dz / 2 * oIm;
+    for (let i = 0; i < N; i++) {
+      const bDRe = 1 + dz / 2 * diag.dRe[i], bDIm = dz / 2 * diag.dIm[i];
+      let rRe = bDRe * uRe[i] - bDIm * uIm[i];
+      let rIm = bDRe * uIm[i] + bDIm * uRe[i];
+      if (i > 0)     { rRe += bORe * uRe[i-1] - bOIm * uIm[i-1];
+                       rIm += bORe * uIm[i-1] + bOIm * uRe[i-1]; }
+      if (i < N - 1) { rRe += bORe * uRe[i+1] - bOIm * uIm[i+1];
+                       rIm += bORe * uIm[i+1] + bOIm * uRe[i+1]; }
+      outRe[i] = rRe; outIm[i] = rIm;
+    }
+  }
+  function solveA(f, rhsRe, rhsIm, outRe, outIm) {
+    const dpRe = solveA._dpRe || (solveA._dpRe = new Float64Array(N));
+    const dpIm = solveA._dpIm || (solveA._dpIm = new Float64Array(N));
+    for (let i = 0; i < N; i++) {
+      let rRe = rhsRe[i], rIm = rhsIm[i];
+      if (i > 0) { rRe -= f.aORe * dpRe[i-1] - f.aOIm * dpIm[i-1];
+                   rIm -= f.aORe * dpIm[i-1] + f.aOIm * dpRe[i-1]; }
+      const m = f.denRe[i] * f.denRe[i] + f.denIm[i] * f.denIm[i];
+      dpRe[i] = (rRe * f.denRe[i] + rIm * f.denIm[i]) / m;
+      dpIm[i] = (rIm * f.denRe[i] - rRe * f.denIm[i]) / m;
+    }
+    outRe[N-1] = dpRe[N-1]; outIm[N-1] = dpIm[N-1];
+    for (let i = N - 2; i >= 0; i--) {
+      outRe[i] = dpRe[i] - (f.cpRe[i] * outRe[i+1] - f.cpIm[i] * outIm[i+1]);
+      outIm[i] = dpIm[i] - (f.cpRe[i] * outIm[i+1] + f.cpIm[i] * outRe[i+1]);
+    }
+  }
+
+  const diagNormal  = diagFor(profile(p.nCoatLow));
+  const diagStrip   = diagFor(profile(p.nCoatHigh));
+  const factNormal  = factorA(diagNormal);
+  const factStrip   = factorA(diagStrip);
+  const inStripper  = z => z >= p.stripStart && z < p.stripStart + p.stripLen;
+
+  // launch field: Gaussian, optionally tilted by launchAngle (rad, in cladding)
+  let uRe = new Float64Array(N), uIm = new Float64Array(N);
+  const tilt = k0 * n0 * Math.sin(p.launchAngle || 0);
+  for (let i = 0; i < N; i++) {
+    const t = (x[i] - p.launchOffset) / p.launchWidth;
+    const a = Math.exp(-t * t), ph = tilt * (x[i] - p.launchOffset);
+    uRe[i] = a * Math.cos(ph); uIm[i] = a * Math.sin(ph);
+  }
+  const rhsRe = new Float64Array(N), rhsIm = new Float64Array(N);
+  let vRe = new Float64Array(N), vIm = new Float64Array(N);
+
+  function powers(uR, uI) {
+    let core = 0, fiber = 0, total = 0;
+    for (let i = 0; i < N; i++) {
+      const s = uR[i] * uR[i] + uI[i] * uI[i];
+      total += s;
+      if (Math.abs(x[i]) <= p.cladR) fiber += s;
+      if (Math.abs(x[i]) <= p.coreR) core += s;
+    }
+    return { core: core * dx, fiber: fiber * dx, total: total * dx };
+  }
+
+  const p0 = powers(uRe, uIm);
+  const powerFiber = new Float64Array(steps + 1);
+  const powerCore  = new Float64Array(steps + 1);
+  const powerTotal = new Float64Array(steps + 1);
+  powerFiber[0] = p0.fiber; powerCore[0] = p0.core; powerTotal[0] = p0.total;
+
+  const cols = Math.min(600, steps + 1);
+  const every = Math.max(1, Math.floor(steps / (cols - 1)));
+  const snapshots = [];   // intensity columns, Float32Array(N)
+  const snapZ = [];
+  function snapshot(z) {
+    const col = new Float32Array(N);
+    for (let i = 0; i < N; i++) col[i] = uRe[i]*uRe[i] + uIm[i]*uIm[i];
+    snapshots.push(col); snapZ.push(z);
+  }
+  snapshot(0);
+
+  for (let s = 1; s <= steps; s++) {
+    const zPrev = (s - 1) * dz, zNext = s * dz;
+    applyB(inStripper(zPrev) ? diagStrip : diagNormal, uRe, uIm, rhsRe, rhsIm);
+    solveA(inStripper(zNext) ? factStrip : factNormal, rhsRe, rhsIm, vRe, vIm);
+    [uRe, vRe] = [vRe, uRe]; [uIm, vIm] = [vIm, uIm];
+    const pw = powers(uRe, uIm);
+    powerFiber[s] = pw.fiber; powerCore[s] = pw.core; powerTotal[s] = pw.total;
+    if (s % every === 0 || s === steps) snapshot(zNext);
+  }
+
+  const idxAt = z => Math.min(steps, Math.max(0, Math.round(z / dz)));
+  const iIn = idxAt(p.stripStart), iOut = idxAt(p.stripStart + p.stripLen);
+  return {
+    x, dx, dz, steps, half, snapshots, snapZ,
+    powerFiber, powerCore, powerTotal, p0,
+    finalRe: uRe, finalIm: uIm,
+    stripDb: -10 * Math.log10(powerFiber[iOut] / powerFiber[iIn]),
+    remainPct: 100 * powerFiber[steps] / p0.total,
+    corePct: 100 * powerCore[steps] / p0.total
+  };
+}
+if (typeof module !== "undefined") module.exports = { solveBPM };
+</script>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const num = id => parseFloat($(id).value);
+
+function readParams() {
+  return {
+    lambda: num("lambdaNm") * 1e-9,
+    coreR: num("coreDia") / 2 * 1e-6,
+    cladR: num("cladDia") / 2 * 1e-6,
+    nCore: num("nCore"), nClad: num("nClad"),
+    nCoatLow: num("nCoatLow"), nCoatHigh: num("nCoatHigh"),
+    total: num("totalMm") * 1e-3,
+    stripStart: num("stripStartMm") * 1e-3,
+    stripLen: num("stripLenMm") * 1e-3,
+    launchOffset: num("launchOffset") * 1e-6,
+    launchWidth: num("launchWidth") * 1e-6,
+    launchAngle: num("launchAngle") * Math.PI / 180,
+    dz: num("dzUm") * 1e-6,
+    N: Math.min(4097, Math.max(1025,
+        Math.ceil(2 * (num("cladDia") / 2 * 1e-6) * 2.4 / 0.30e-6) + 1))
+  };
+}
+
+// inferno-like colormap, t in [0,1]
+const STOPS = [[0,0,4],[40,11,84],[101,21,110],[159,42,99],[212,72,66],
+               [245,125,21],[250,193,39],[252,255,164]];
+function cmap(t) {
+  t = Math.min(1, Math.max(0, t)) * (STOPS.length - 1);
+  const i = Math.min(STOPS.length - 2, Math.floor(t)), f = t - i;
+  return STOPS[i].map((a, k) => Math.round(a + f * (STOPS[i+1][k] - a)));
+}
+
+function drawHeat(r, p) {
+  const cv = $("heat"), ctx = cv.getContext("2d");
+  const cols = r.snapshots.length, N = r.x.length;
+  const off = document.createElement("canvas"); off.width = cols; off.height = N;
+  const octx = off.getContext("2d"), img = octx.createImageData(cols, N);
+  let imax = 0;
+  for (const col of r.snapshots) for (let i = 0; i < N; i++) if (col[i] > imax) imax = col[i];
+  for (let c = 0; c < cols; c++) {
+    for (let i = 0; i < N; i++) {
+      const row = N - 1 - i;                       // +x at top
+      const t = (Math.log10(r.snapshots[c][i] / imax) + 6) / 6;
+      const [R, G, B] = cmap(t), o = (row * cols + c) * 4;
+      img.data[o] = R; img.data[o+1] = G; img.data[o+2] = B; img.data[o+3] = 255;
+    }
+  }
+  octx.putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.drawImage(off, 0, 0, cv.width, cv.height);
+  // stripper band
+  const zx = z => z / p.total * cv.width;
+  ctx.fillStyle = "rgba(255,255,255,0.10)";
+  ctx.fillRect(zx(p.stripStart), 0, zx(p.stripLen), cv.height);
+  // core / cladding boundaries
+  const xy = xv => (1 - (xv + r.half) / (2 * r.half)) * cv.height;
+  ctx.strokeStyle = "rgba(255,255,255,0.55)"; ctx.setLineDash([5, 4]); ctx.lineWidth = 1;
+  for (const xv of [p.coreR, -p.coreR, p.cladR, -p.cladR]) {
+    ctx.beginPath(); ctx.moveTo(0, xy(xv)); ctx.lineTo(cv.width, xy(xv)); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  $("zEnd").textContent = "z = " + (p.total * 1e3).toFixed(0) + " mm";
+}
+
+function drawChart(r, p) {
+  const cv = $("chart"), ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height, padL = 46, padR = 10, padT = 12, padB = 26;
+  ctx.clearRect(0, 0, W, H);
+  const zx = z => padL + z / p.total * (W - padL - padR);
+  const yy = v => padT + (1 - v) * (H - padT - padB);
+  ctx.fillStyle = "rgba(255,255,255,0.07)";
+  ctx.fillRect(zx(p.stripStart), padT, zx(p.stripStart + p.stripLen) - zx(p.stripStart), H - padT - padB);
+  ctx.strokeStyle = "#28323d"; ctx.fillStyle = "#93a1b0"; ctx.font = "11px sans-serif";
+  for (const v of [0, 0.25, 0.5, 0.75, 1]) {
+    ctx.beginPath(); ctx.moveTo(padL, yy(v)); ctx.lineTo(W - padR, yy(v)); ctx.stroke();
+    ctx.fillText(v.toFixed(2), 8, yy(v) + 4);
+  }
+  const zMaxMm = p.total * 1e3;
+  for (let mm = 0; mm <= zMaxMm; mm += Math.max(1, Math.round(zMaxMm / 6))) {
+    ctx.fillText(mm + "", zx(mm * 1e-3) - 3, H - 8);
+  }
+  ctx.fillText("z (mm)", W - 52, H - 8);
+  function line(arr, color) {
+    ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath();
+    for (let s = 0; s <= r.steps; s++) {
+      const px = zx(s * r.dz), py = yy(Math.min(1.05, arr[s] / r.p0.total));
+      s === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+  line(r.powerFiber, "#ffb454");
+  line(r.powerCore, "#57c7ff");
+}
+
+function run() {
+  const p = readParams();
+  $("status").textContent = "running…";
+  setTimeout(() => {
+    const t0 = performance.now();
+    const r = solveBPM(p);
+    $("mStrip").textContent = r.stripDb.toFixed(2);
+    $("mRemain").textContent = r.remainPct.toFixed(2);
+    $("mCore").textContent = r.corePct.toFixed(2);
+    $("mDx").textContent = (r.dx * 1e6).toFixed(2);
+    const dxLimit = p.lambda / (2 * p.nClad);
+    const warn = $("gridWarn");
+    if (r.dx > dxLimit) {
+      warn.style.display = "block";
+      warn.textContent = "Grid warning: dx = " + (r.dx*1e6).toFixed(2) +
+        " µm is coarser than λ/(2n) = " + (dxLimit*1e6).toFixed(2) +
+        " µm for this cladding size — high-angle cladding light will be inaccurate. " +
+        "Treat results as qualitative until we add a finer / radial grid.";
+    } else warn.style.display = "none";
+    drawHeat(r, p); drawChart(r, p);
+    $("status").textContent = r.steps + " steps, " +
+      ((performance.now() - t0) / 1000).toFixed(2) + " s";
+  }, 10);
+}
+
+$("run").addEventListener("click", run);
+$("presetClad").addEventListener("click", () => {
+  $("launchOffset").value = 100; $("launchWidth").value = 60; $("launchAngle").value = 2; run();
+});
+$("presetCore").addEventListener("click", () => {
+  $("launchOffset").value = 0; $("launchWidth").value = 8; $("launchAngle").value = 0; run();
+});
+run();
+</script>
+</body>
+</html>
