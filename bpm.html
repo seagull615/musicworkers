@@ -44,10 +44,10 @@
 <body>
 <div class="wrap">
   <h1>Cladding Power Stripper — BPM</h1>
-  <p class="sub">Beam Propagation Method simulation of cladding light leaking out through a
-  high-index stripper coating. 1D transverse (slab) analogue of the fiber, paraxial
+  <p class="sub">Beam Propagation Method simulation of cladding light interacting with
+  carved groove walls in a glass tube surrounded by air. 1D transverse (slab) analogue, paraxial
   finite-difference BPM with Crank–Nicolson stepping and absorbing boundaries.
-  Default geometry: 400 µm diameter fiber, 8 cm long (70 mm stripper section). Other numbers are editable starting values.</p>
+  Default geometry: 400 µm diameter glass tube, 8 cm long, 8 carved groove sections alternating with uncarved sections (5 mm each). Materials are glass and air only — no coating. Groove depths and wall slope angles (10–30°, no right angles) are independent per groove.</p>
 
   <div class="card">
     <div class="controls">
@@ -56,15 +56,8 @@
       <div><label>CLADDING DIAMETER (µm)</label><input id="cladDia" type="number" step="1" value="400"></div>
       <div><label>n CORE</label><input id="nCore" type="number" step="0.001" value="1.452"></div>
       <div><label>n CLADDING</label><input id="nClad" type="number" step="0.001" value="1.444"></div>
-      <div><label>n COATING (normal)</label><input id="nCoatLow" type="number" step="0.001" value="1.370"></div>
-      <div><label>n COATING (stripper)</label><input id="nCoatHigh" type="number" step="0.001" value="1.460"></div>
       <div><label>TOTAL LENGTH (mm)</label><input id="totalMm" type="number" step="1" value="80"></div>
-      <div><label>STRIPPER START (mm)</label><input id="stripStartMm" type="number" step="0.5" value="5"></div>
-      <div><label>STRIPPER LENGTH (mm)</label><input id="stripLenMm" type="number" step="0.5" value="70"></div>
-      <div><label>LAUNCH OFFSET (µm)</label><input id="launchOffset" type="number" step="1" value="100"></div>
-      <div><label>LAUNCH WIDTH w₀ (µm)</label><input id="launchWidth" type="number" step="1" value="60"></div>
-      <div><label>LAUNCH ANGLE (° in cladding)</label><input id="launchAngle" type="number" step="0.5" value="2"></div>
-      <div><label>STEP dz (µm)</label><input id="dzUm" type="number" step="0.5" value="10"></div>
+      <div><label>STEP dz (µm)</label><input id="dzUm" type="number" step="0.5" value="2"></div>
     </div>
     <div class="row">
       <button id="run">Run BPM</button>
@@ -74,9 +67,62 @@
     </div>
   </div>
 
+
+
+  <div class="card" id="groovePanel">
+    <b>Groove geometry — 8 carved sections, alternating</b>
+    <p class="note" style="margin:8px 0">
+      Uncarved 5 mm – carved 5 mm, repeated 8 times over the 8 cm tube
+      (segment length = total length / 16). Each groove has an independent
+      depth and wall slope angle (10–30° from the tube axis, no right angles):
+      the glass radius ramps down over depth/tan(angle), plateaus at
+      cladding radius − depth, and ramps back up. Outside the glass is air
+      everywhere.
+    </p>
+    <div id="grooveDiagram" style="margin:6px 0 2px"></div>
+    <div class="axis"><span>z = 0 (input)</span><span>uncarved / carved × 8</span><span>z = 8 cm (output)</span></div>
+    <div id="depthRows" class="controls" style="margin-top:12px"></div>
+    <div class="row">
+      <button class="ghost" id="presetDepth10">All depths 10 µm</button>
+      <button class="ghost" id="presetDepth25">All depths 25 µm</button>
+      <button class="ghost" id="presetDepth50">All depths 50 µm</button>
+      <button class="ghost" id="presetDepthRamp">Ramp 0 → 70 µm</button>
+    </div>
+  </div>
+
+  <div class="card" id="launchPanel">
+    <div class="row" style="margin-top:0">
+      <label style="margin:0">INPUT BEAM</label>
+      <select id="launchType" style="background:#0d1116;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px">
+        <option value="modes" selected>Modes (characteristic equation)</option>
+        <option value="gaussian">Gaussian beam</option>
+      </select>
+      <span id="modeInfo" class="note"></span>
+    </div>
+    <div id="modeBands" style="margin-top:14px">
+      <p class="note" style="margin:0 0 10px">Power proportion by mode NA — low NA on the left, high NA on the right.
+      Sliders are normalised to 100%. Modes are the guided modes of the inner cladding
+      (n = n_cladding) against the outer cladding (default air), from the slab characteristic equation.</p>
+      <div id="bandRows"></div>
+      <div class="row">
+        <button class="ghost" id="presetLowNA">Low-NA heavy</button>
+        <button class="ghost" id="presetEqualNA">Equal bands</button>
+        <button class="ghost" id="presetHighNA">High-NA heavy</button>
+      </div>
+      <p id="modeWarn" class="warn" style="display:none;margin:10px 0 0"></p>
+    </div>
+    <div id="gaussPanel" style="display:none;margin-top:14px">
+      <div class="controls">
+      <div><label>LAUNCH OFFSET (µm)</label><input id="launchOffset" type="number" step="1" value="100"></div>
+      <div><label>LAUNCH WIDTH w₀ (µm)</label><input id="launchWidth" type="number" step="1" value="60"></div>
+      <div><label>LAUNCH ANGLE (° in cladding)</label><input id="launchAngle" type="number" step="0.5" value="2"></div>
+      </div>
+    </div>
+  </div>
+
   <div class="card">
     <div class="metrics">
-      <div class="metric"><div class="k">STRIPPING (fiber power, stripper in → out)</div>
+      <div class="metric"><div class="k">STRIPPING (input → output)</div>
         <div class="v"><span id="mStrip">–</span> <span class="u">dB</span></div></div>
       <div class="metric"><div class="k">FIBER POWER REMAINING (end)</div>
         <div class="v"><span id="mRemain">–</span> <span class="u">% of input</span></div></div>
@@ -90,7 +136,7 @@
 
   <div class="card">
     <canvas id="heat" class="plot" width="1000" height="430"></canvas>
-    <div class="axis"><span>z = 0</span><span>intensity |u(x,z)|², log scale, axes not to scale · horizontal lines: core / cladding boundary · shaded band: stripper</span><span id="zEnd">z</span></div>
+    <div class="axis"><span>z = 0</span><span>intensity |u(x,z)|², log scale, axes not to scale · horizontal lines: core / cladding boundary · shaded bands: grooves</span><span id="zEnd">z</span></div>
   </div>
 
   <div class="card">
@@ -98,8 +144,31 @@
     <div class="legend">
       <span><span class="sw" style="background:#ffb454"></span>power inside fiber (core+cladding)</span>
       <span><span class="sw" style="background:#57c7ff"></span>power inside core</span>
-      <span>shaded band: stripper section</span>
+      <span>shaded bands: groove sections</span>
     </div>
+  </div>
+
+
+  <div class="card">
+    <b>Mode conversion — input vs output NA spectrum</b>
+    <p class="note" style="margin:8px 0">
+      The output field is projected onto the guided modes of the uncarved tube.
+      This shows how much of a low-NA input is converted by the groove walls
+      into high-angle modes. <span id="specSummary"></span>
+    </p>
+    <canvas id="specChart" class="plot" width="1000" height="300" style="background:#0d1116"></canvas>
+    <div class="legend">
+      <span><span class="sw" style="background:#57c7ff"></span>input spectrum</span>
+      <span><span class="sw" style="background:#ffb454"></span>output spectrum</span>
+      <span>bars: % of guided power in each NA band</span>
+    </div>
+    <div id="specTable" class="note" style="margin-top:10px"></div>
+    <div class="row">
+      <button class="ghost" id="etaScan">Compute η per mode (BPM scan, ~1 min)</button>
+      <button class="ghost" id="etaCsv" disabled>Download η scan (CSV)</button>
+      <span id="etaStatus" class="note"></span>
+    </div>
+    <div id="etaTable" class="note" style="margin-top:8px"></div>
   </div>
 
   <div class="card note">
@@ -107,13 +176,26 @@
     <code>n₀ = n_cladding</code>. Paraxial equation
     <code>∂u/∂z = i/(2k₀n₀)·∂²u/∂x² + i·k₀(n²−n₀²)/(2n₀)·u</code>,
     solved by Crank–Nicolson finite differences (grid auto-sized to keep dx ≲ 0.3 µm).
-    Outside the cladding sits the coating: low index normally (cladding light stays guided),
-    high index in the stripper section (cladding light refracts out and is absorbed at the
-    domain edge).<br><br>
+    Materials are glass and air only. The tube alternates uncarved sections
+    (full 400 µm diameter) with 8 carved groove sections of independent depth
+    and wall slope (10–30° from the axis, no right angles). Loss and mode
+    conversion happen at the sloped groove walls: part of the light radiates
+    into the air, part converts to higher-angle guided modes — see the
+    input/output NA spectrum above. Note the glass/air index step is large,
+    so BPM needs a small dz (default 2 µm; dz = 10 µm is not converged here).
+    In mode launch, the input field is a superposition of guided modes from the slab
+    characteristic equation <code>u·tan(u − mπ/2) = √(V² − u²)</code>, with
+    <code>u = κa</code>, <code>V = k₀a√(n_glass² − 1)</code> and mode
+    <code>NA = κ/k₀</code>. Each NA band contributes its slider share of the power,
+    sampled evenly over the modes in the band with fixed random phases (an incoherent
+    mixture approximation). The small core is ignored when generating the modes, any core-mode
+    component is removed from the launch field, and the core is included during propagation.<br><br>
     <b>Limits of v1.</b> This is a 1D slab analogue, not the round fiber, and paraxial BPM
     underestimates very high-angle cladding modes. Use it for trends — stripper length,
-    coating index, launch condition — then we refine: radial geometry, wide-angle BPM,
-    and heat deposited in the coating. Stripping depends strongly on the launch angle: low-angle cladding light is the hardest to strip, so sweep the angle before trusting a single number.
+    groove depth/slope, launch condition — then we refine: radial geometry and
+    wide-angle BPM. With glass/air grooves the stripping is much weaker than with
+    a high-index coating, and the interesting output is the generated
+    high-angle mode ratio in the spectrum card.
   </div>
 </div>
 
@@ -122,6 +204,195 @@
 /* Pure solver, no DOM. All lengths in metres inside.
    params: lambda, coreR, cladR, nCore, nClad, nCoatLow, nCoatHigh,
            total, stripStart, stripLen, launchOffset, launchWidth, dz, N */
+
+/* Guided modes of the symmetric slab (inner cladding half-width a, index n1,
+   outer cladding n2) from the characteristic equation.
+   u = kappa*a, V = k0*a*sqrt(n1^2-n2^2); mode m: u in (m*pi/2,(m+1)*pi/2) and
+     u * tan(u - m*pi/2) = sqrt(V^2 - u^2)
+   (even m: u tan u = w; odd m: -u cot u = w, with w = gamma*a).
+   Mode NA = kappa/k0, beta = sqrt((k0 n1)^2 - kappa^2). */
+function slabModes(lambda, a, n1, n2) {
+  const k0 = 2 * Math.PI / lambda;
+  const naMax = Math.sqrt(Math.max(0, n1 * n1 - n2 * n2));
+  const V = k0 * a * naMax;
+  const modes = [];
+  for (let m = 0; ; m++) {
+    const lo = m * Math.PI / 2 + 1e-9;
+    const hi = Math.min((m + 1) * Math.PI / 2 - 1e-9, V - 1e-12);
+    if (lo >= V || hi <= lo) break;
+    const f = u => u * Math.tan(u - m * Math.PI / 2) -
+                   Math.sqrt(Math.max(0, V * V - u * u));
+    if (f(lo) > 0) continue;
+    let x0 = lo, x1 = hi;
+    for (let it = 0; it < 80; it++) {
+      const xm = (x0 + x1) / 2;
+      if (f(xm) > 0) x1 = xm; else x0 = xm;
+    }
+    const u = (x0 + x1) / 2, kappa = u / a;
+    const beta = Math.sqrt(Math.max(0, (k0 * n1) ** 2 - kappa ** 2));
+    modes.push({ m, u, kappa, beta, NA: kappa / k0,
+                 gamma: Math.sqrt(Math.max(0, beta ** 2 - (k0 * n2) ** 2)) });
+  }
+  return { V, naMax, modes };
+}
+
+/* Input field as a superposition of slab modes, grouped in NA bands.
+   bands: [{naLo, naHi, weight}] — weight is the share of input power.
+   Up to maxPerBand modes are sampled evenly from each band, with fixed
+   pseudo-random phases (incoherent-mixture approximation).
+   Grid must match solveBPM: half-width = cladR*2.4, N points. */
+function buildModeLaunch(p, bands, maxPerBand) {
+  maxPerBand = maxPerBand || 16;
+  const N = p.N || 1024, half = p.cladR * 2.4, dx = 2 * half / (N - 1);
+  const a = p.cladR;
+  const { V, naMax, modes } = slabModes(p.lambda, a, p.nClad, p.nCoatLow);
+  const re = new Float64Array(N), im = new Float64Array(N);
+  let seed = 123456789;
+  const rand = () => {  // mulberry32, deterministic
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+  const totalWeight = bands.reduce((s, b) => s + Math.max(0, b.weight), 0) || 1;
+  const bandInfo = [];
+  for (const band of bands) {
+    const inBand = modes.filter(md => md.NA >= band.naLo && md.NA < band.naHi);
+    const powerFrac = Math.max(0, band.weight) / totalWeight;
+    const nSample = Math.min(maxPerBand, inBand.length);
+    bandInfo.push({ naLo: band.naLo, naHi: band.naHi, count: inBand.length,
+                    sampled: powerFrac > 0 ? nSample : 0, powerFrac });
+    if (powerFrac <= 0 || nSample === 0) continue;
+    for (let sIdx = 0; sIdx < nSample; sIdx++) {
+      const md = inBand[Math.floor((sIdx + 0.5) * inBand.length / nSample)];
+      const amp = Math.sqrt(powerFrac / nSample);
+      const phase = 2 * Math.PI * rand();
+      const cph = amp * Math.cos(phase), sph = amp * Math.sin(phase);
+      const odd = md.m % 2 === 1;
+      const edge = odd ? Math.sin(md.kappa * a) : Math.cos(md.kappa * a);
+      // mode profile on the grid, normalised to unit power
+      const prof = new Float64Array(N);
+      let norm = 0;
+      for (let i = 0; i < N; i++) {
+        const x = -half + i * dx, ax = Math.abs(x);
+        prof[i] = ax <= a
+          ? (odd ? Math.sin(md.kappa * x) : Math.cos(md.kappa * x))
+          : edge * (odd ? Math.sign(x) : 1) * Math.exp(-md.gamma * (ax - a));
+        norm += prof[i] * prof[i];
+      }
+      const scale = 1 / Math.sqrt(norm * dx);
+      for (let i = 0; i < N; i++) {
+        re[i] += cph * scale * prof[i];
+        im[i] += sph * scale * prof[i];
+      }
+    }
+  }
+
+  // Remove any core-mode component: cladding modes generated above ignore
+  // the core, so their superposition would otherwise carry a few % of
+  // core-guided power that survives the stripper and contaminates eta.
+  if (p.nCore > p.nClad && p.coreR > 0) {
+    const coreModes = slabModes(p.lambda, p.coreR, p.nCore, p.nClad).modes;
+    for (const cm of coreModes) {
+      const odd = cm.m % 2 === 1;
+      const edge = odd ? Math.sin(cm.kappa * p.coreR)
+                       : Math.cos(cm.kappa * p.coreR);
+      const prof = new Float64Array(N);
+      let norm = 0;
+      for (let i = 0; i < N; i++) {
+        const x = -half + i * dx, ax = Math.abs(x);
+        prof[i] = ax <= p.coreR
+          ? (odd ? Math.sin(cm.kappa * x) : Math.cos(cm.kappa * x))
+          : edge * (odd ? Math.sign(x) : 1) *
+            Math.exp(-cm.gamma * (ax - p.coreR));
+        norm += prof[i] * prof[i];
+      }
+      const scale = 1 / Math.sqrt(norm * dx);
+      let ovRe = 0, ovIm = 0;
+      for (let i = 0; i < N; i++) {
+        prof[i] *= scale;
+        ovRe += prof[i] * re[i]; ovIm += prof[i] * im[i];
+      }
+      ovRe *= dx; ovIm *= dx;
+      for (let i = 0; i < N; i++) {
+        re[i] -= ovRe * prof[i];
+        im[i] -= ovIm * prof[i];
+      }
+    }
+  }
+  // normalise total input power to 1
+  let pTot = 0;
+  for (let i = 0; i < N; i++) pTot += re[i] * re[i] + im[i] * im[i];
+  const scale = 1 / Math.sqrt(pTot * dx);
+  for (let i = 0; i < N; i++) { re[i] *= scale; im[i] *= scale; }
+  return { field: { re, im }, V, naMax, totalModes: modes.length, bandInfo };
+}
+
+
+/* Project a field onto the guided modes of the uncarved tube
+   (glass radius cladR, air outside) and bin the power by mode NA.
+   This is how low-NA input converting to high-angle modes is measured:
+   compare the input and output spectra. */
+function outputSpectrum(p, re, im) {
+  const N = p.N || 1024, half = p.cladR * 2.4, dx = 2 * half / (N - 1);
+  const a = p.cladR;
+  const { modes, naMax } = slabModes(p.lambda, a, p.nClad, 1.0);
+  const edges = [0, 0.1, 0.2, 0.35, 0.6, Infinity];
+  const bins = edges.slice(0, -1).map((lo, i) =>
+    ({ naLo: lo, naHi: edges[i + 1], power: 0, count: 0 }));
+  let total = 0;
+  const prof = new Float64Array(N);
+  for (const md of modes) {
+    const odd = md.m % 2 === 1;
+    const edge = odd ? Math.sin(md.kappa * a) : Math.cos(md.kappa * a);
+    let norm = 0;
+    for (let i = 0; i < N; i++) {
+      const x = -half + i * dx, ax = Math.abs(x);
+      prof[i] = ax <= a
+        ? (odd ? Math.sin(md.kappa * x) : Math.cos(md.kappa * x))
+        : edge * (odd ? Math.sign(x) : 1) * Math.exp(-md.gamma * (ax - a));
+      norm += prof[i] * prof[i];
+    }
+    const sc = 1 / Math.sqrt(norm * dx);
+    let ovRe = 0, ovIm = 0;
+    for (let i = 0; i < N; i++) {
+      ovRe += prof[i] * sc * re[i];
+      ovIm += prof[i] * sc * im[i];
+    }
+    md.power = (ovRe * ovRe + ovIm * ovIm) * dx * dx;
+    total += md.power;
+    const bi = bins.findIndex(b => md.NA >= b.naLo && md.NA < b.naHi);
+    if (bi >= 0) { bins[bi].power += md.power; bins[bi].count++; }
+  }
+  return { modes, naMax, bins, total };
+}
+
+/* Glass radius vs z for the grooved tube. 2G equal segments over the total
+   length, uncarved first. Groove i (segment 2i+1) has independent depth
+   depths[i] and wall slope anglesDeg[i] measured from the tube axis
+   (10-30 deg, no right angles): the radius ramps linearly down over
+   depth/tan(angle) inside the start of the groove segment, plateaus at
+   cladR-depth, and ramps back up inside the end of the segment.
+   Materials are glass and air only. */
+function grooveRadiusAt(p, z) {
+  const depths = (p.grooves && p.grooves.depths) || [];
+  if (!depths.length) return p.cladR;
+  const angles = p.grooves.anglesDeg || [];
+  const segLen = p.total / (2 * depths.length);
+  const seg = Math.min(2 * depths.length - 1, Math.max(0, Math.floor(z / segLen)));
+  if (seg % 2 === 0) return p.cladR;
+  const i = (seg - 1) / 2;
+  const depth = Math.min(depths[i], p.cladR - p.coreR);
+  if (depth <= 0) return p.cladR;
+  const angle = Math.min(89, Math.max(1, angles[i] || 20)) * Math.PI / 180;
+  const ramp = Math.min(segLen / 2, depth / Math.tan(angle));
+  const zIn = z - seg * segLen;               // position inside groove segment
+  let frac = 1;
+  if (zIn < ramp) frac = zIn / ramp;
+  else if (zIn > segLen - ramp) frac = (segLen - zIn) / ramp;
+  return p.cladR - depth * Math.max(0, Math.min(1, frac));
+}
+
 function solveBPM(p) {
   const N = p.N || 1024;
   const half = p.cladR * 2.4;                 // transverse half-width
@@ -135,12 +406,13 @@ function solveBPM(p) {
   for (let i = 0; i < N; i++) x[i] = -half + i * dx;
 
   // index profile for a coating index nCoat; complex n in absorbing edge layers
-  function profile(nCoat) {
+  function profile(nCoat, cladRadius) {
+    cladRadius = cladRadius || p.cladR;
     const nRe = new Float64Array(N), nIm = new Float64Array(N);
     const absorbStart = half * 0.82, kappaMax = 0.03;
     for (let i = 0; i < N; i++) {
       const ax = Math.abs(x[i]);
-      nRe[i] = ax <= p.coreR ? p.nCore : (ax <= p.cladR ? p.nClad : nCoat);
+      nRe[i] = ax <= p.coreR ? p.nCore : (ax <= cladRadius ? p.nClad : nCoat);
       if (ax > absorbStart) {
         const t = (ax - absorbStart) / (half - absorbStart);
         nIm[i] = kappaMax * t * t;
@@ -217,11 +489,34 @@ function solveBPM(p) {
     }
   }
 
-  const diagNormal  = diagFor(profile(p.nCoatLow));
-  const diagStrip   = diagFor(profile(p.nCoatHigh));
-  const factNormal  = factorA(diagNormal);
-  const factStrip   = factorA(diagStrip);
-  const inStripper  = z => z >= p.stripStart && z < p.stripStart + p.stripLen;
+  // Region at position z: uncarved (full radius, outer cladding) or
+  // groove i (radius cladR-depths[i], groove fill). Without p.grooves,
+  // the legacy continuous stripper section is used.
+  const grooveDepths = (p.grooves && p.grooves.depths.length)
+    ? p.grooves.depths : null;
+  const segLen = grooveDepths ? p.total / (2 * grooveDepths.length) : 0;
+  function regionAt(z) {
+    if (grooveDepths) {
+      const seg = Math.min(2 * grooveDepths.length - 1,
+                           Math.floor(z / segLen));
+      return { radius: grooveRadiusAt(p, z),
+               outer: p.nCoatLow,   // air everywhere outside the glass
+               groove: seg % 2 === 1 ? (seg - 1) / 2 : -1 };
+    }
+    const inStrip = z >= p.stripStart && z < p.stripStart + p.stripLen;
+    return { radius: p.cladR,
+             outer: inStrip ? p.nCoatHigh : p.nCoatLow,
+             groove: inStrip ? 0 : -1 };
+  }
+  const regionCache = new Map();
+  function regionOps(region) {
+    const key = Math.round(region.radius / (dx / 4)) + "|" + region.outer;
+    if (!regionCache.has(key)) {
+      const diag = diagFor(profile(region.outer, region.radius));
+      regionCache.set(key, { diag, fact: factorA(diag) });
+    }
+    return regionCache.get(key);
+  }
 
   // launch field: Gaussian, optionally tilted by launchAngle (rad, in cladding)
   let uRe = new Float64Array(N), uIm = new Float64Array(N);
@@ -231,15 +526,18 @@ function solveBPM(p) {
     const a = Math.exp(-t * t), ph = tilt * (x[i] - p.launchOffset);
     uRe[i] = a * Math.cos(ph); uIm[i] = a * Math.sin(ph);
   }
+  if (p.launchField) { uRe.set(p.launchField.re); uIm.set(p.launchField.im); }
+  const initialRe = Float64Array.from(uRe), initialIm = Float64Array.from(uIm);
   const rhsRe = new Float64Array(N), rhsIm = new Float64Array(N);
   let vRe = new Float64Array(N), vIm = new Float64Array(N);
 
-  function powers(uR, uI) {
+  function powers(uR, uI, radius) {
+    radius = radius || p.cladR;
     let core = 0, fiber = 0, total = 0;
     for (let i = 0; i < N; i++) {
       const s = uR[i] * uR[i] + uI[i] * uI[i];
       total += s;
-      if (Math.abs(x[i]) <= p.cladR) fiber += s;
+      if (Math.abs(x[i]) <= radius) fiber += s;
       if (Math.abs(x[i]) <= p.coreR) core += s;
     }
     return { core: core * dx, fiber: fiber * dx, total: total * dx };
@@ -264,26 +562,27 @@ function solveBPM(p) {
 
   for (let s = 1; s <= steps; s++) {
     const zPrev = (s - 1) * dz, zNext = s * dz;
-    applyB(inStripper(zPrev) ? diagStrip : diagNormal, uRe, uIm, rhsRe, rhsIm);
-    solveA(inStripper(zNext) ? factStrip : factNormal, rhsRe, rhsIm, vRe, vIm);
+    applyB(regionOps(regionAt(zPrev)).diag, uRe, uIm, rhsRe, rhsIm);
+    solveA(regionOps(regionAt(zNext)).fact, rhsRe, rhsIm, vRe, vIm);
     [uRe, vRe] = [vRe, uRe]; [uIm, vIm] = [vIm, uIm];
-    const pw = powers(uRe, uIm);
+    const pw = powers(uRe, uIm, regionAt(zNext).radius);
     powerFiber[s] = pw.fiber; powerCore[s] = pw.core; powerTotal[s] = pw.total;
     if (s % every === 0 || s === steps) snapshot(zNext);
   }
 
   const idxAt = z => Math.min(steps, Math.max(0, Math.round(z / dz)));
-  const iIn = idxAt(p.stripStart), iOut = idxAt(p.stripStart + p.stripLen);
+  const iIn = grooveDepths ? 0 : idxAt(p.stripStart);
+  const iOut = grooveDepths ? steps : idxAt(p.stripStart + p.stripLen);
   return {
     x, dx, dz, steps, half, snapshots, snapZ,
     powerFiber, powerCore, powerTotal, p0,
-    finalRe: uRe, finalIm: uIm,
+    finalRe: uRe, finalIm: uIm, initialRe, initialIm,
     stripDb: -10 * Math.log10(powerFiber[iOut] / powerFiber[iIn]),
     remainPct: 100 * powerFiber[steps] / p0.total,
     corePct: 100 * powerCore[steps] / p0.total
   };
 }
-if (typeof module !== "undefined") module.exports = { solveBPM };
+if (typeof module !== "undefined") module.exports = { solveBPM, slabModes, buildModeLaunch, grooveRadiusAt, outputSpectrum };
 </script>
 
 <script>
@@ -297,10 +596,10 @@ function readParams() {
     coreR: num("coreDia") / 2 * 1e-6,
     cladR: num("cladDia") / 2 * 1e-6,
     nCore: num("nCore"), nClad: num("nClad"),
-    nCoatLow: num("nCoatLow"), nCoatHigh: num("nCoatHigh"),
+    nCoatLow: 1.0, nCoatHigh: 1.0,  // glass and air only
     total: num("totalMm") * 1e-3,
-    stripStart: num("stripStartMm") * 1e-3,
-    stripLen: num("stripLenMm") * 1e-3,
+    grooves: { depths: grooveDepthsUm().map(d => d * 1e-6),
+               anglesDeg: grooveAnglesDeg() },
     launchOffset: num("launchOffset") * 1e-6,
     launchWidth: num("launchWidth") * 1e-6,
     launchAngle: num("launchAngle") * Math.PI / 180,
@@ -338,17 +637,28 @@ function drawHeat(r, p) {
   ctx.imageSmoothingEnabled = true;
   ctx.clearRect(0, 0, cv.width, cv.height);
   ctx.drawImage(off, 0, 0, cv.width, cv.height);
-  // stripper band
+  // groove bands
   const zx = z => z / p.total * cv.width;
+  const segs = grooveSegments(p);
   ctx.fillStyle = "rgba(255,255,255,0.10)";
-  ctx.fillRect(zx(p.stripStart), 0, zx(p.stripLen), cv.height);
-  // core / cladding boundaries
+  for (const g of segs) ctx.fillRect(zx(g.z0), 0, zx(g.z1) - zx(g.z0), cv.height);
+  // core boundary + stepped cladding boundary
   const xy = xv => (1 - (xv + r.half) / (2 * r.half)) * cv.height;
   ctx.strokeStyle = "rgba(255,255,255,0.55)"; ctx.setLineDash([5, 4]); ctx.lineWidth = 1;
-  for (const xv of [p.coreR, -p.coreR, p.cladR, -p.cladR]) {
+  for (const xv of [p.coreR, -p.coreR]) {
     ctx.beginPath(); ctx.moveTo(0, xy(xv)); ctx.lineTo(cv.width, xy(xv)); ctx.stroke();
   }
   ctx.setLineDash([]);
+  ctx.strokeStyle = "rgba(255,255,255,0.8)"; ctx.lineWidth = 1.5;
+  for (const sign of [1, -1]) {
+    ctx.beginPath();
+    for (let i = 0; i <= 400; i++) {
+      const z = p.total * i / 400;
+      const px = zx(z), py = xy(sign * grooveRadiusAt(p, z));
+      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
   $("zEnd").textContent = "z = " + (p.total * 1e3).toFixed(0) + " mm";
 }
 
@@ -359,7 +669,8 @@ function drawChart(r, p) {
   const zx = z => padL + z / p.total * (W - padL - padR);
   const yy = v => padT + (1 - v) * (H - padT - padB);
   ctx.fillStyle = "rgba(255,255,255,0.07)";
-  ctx.fillRect(zx(p.stripStart), padT, zx(p.stripStart + p.stripLen) - zx(p.stripStart), H - padT - padB);
+  for (const g of grooveSegments(p))
+    ctx.fillRect(zx(g.z0), padT, zx(g.z1) - zx(g.z0), H - padT - padB);
   ctx.strokeStyle = "#28323d"; ctx.fillStyle = "#93a1b0"; ctx.font = "11px sans-serif";
   for (const v of [0, 0.25, 0.5, 0.75, 1]) {
     ctx.beginPath(); ctx.moveTo(padL, yy(v)); ctx.lineTo(W - padR, yy(v)); ctx.stroke();
@@ -382,11 +693,244 @@ function drawChart(r, p) {
   line(r.powerCore, "#57c7ff");
 }
 
+
+
+// ---- groove geometry panel ----
+const N_GROOVES = 8, DEPTH_DEFAULT = 25;
+(function buildDepthRows() {
+  const host = $("depthRows");
+  for (let i = 0; i < N_GROOVES; i++) {
+    const div = document.createElement("div");
+    div.innerHTML = "<label>GROOVE " + (i + 1) + " DEPTH µm / ANGLE °</label>" +
+      '<div style="display:flex;gap:6px">' +
+      '<input id="depth' + i + '" type="number" step="1" min="0" value="' +
+      DEPTH_DEFAULT + '">' +
+      '<input id="angle' + i + '" type="number" step="1" min="10" max="30" value="20">' +
+      "</div>";
+    host.appendChild(div);
+    div.querySelectorAll("input").forEach(inp =>
+      inp.addEventListener("input", refreshGrooveDiagram));
+  }
+})();
+function grooveDepthsUm() {
+  return Array.from({length: N_GROOVES}, (_, i) =>
+    Math.max(0, parseFloat($("depth" + i).value) || 0));
+}
+function grooveAnglesDeg() {
+  return Array.from({length: N_GROOVES}, (_, i) =>
+    Math.min(30, Math.max(10, parseFloat($("angle" + i).value) || 20)));
+}
+function grooveSegments(p) {
+  const depths = (p.grooves && p.grooves.depths) || [];
+  const segLen = p.total / (2 * Math.max(1, depths.length));
+  return depths.map((depth, i) => ({
+    z0: (2 * i + 1) * segLen, z1: (2 * i + 2) * segLen,
+    depth, radius: Math.max(p.coreR, p.cladR - depth)
+  }));
+}
+function refreshGrooveDiagram() {
+  const host = $("grooveDiagram");
+  const p = { cladR: num("cladDia") / 2 * 1e-6, coreR: num("coreDia") / 2 * 1e-6,
+              total: num("totalMm") * 1e-3,
+              grooves: { depths: grooveDepthsUm().map(d => d * 1e-6),
+                         anglesDeg: grooveAnglesDeg() } };
+  const W = 1000, H = 90, mid = H / 2, scale = (H / 2 - 4) / p.cladR;
+  let top = "", bot = "";
+  for (let i = 0; i <= 400; i++) {
+    const z = p.total * i / 400, r = grooveRadiusAt(p, z) * scale;
+    const px = (W * i / 400).toFixed(1);
+    top += (i ? "L" : "M") + px + "," + (mid - r).toFixed(1) + " ";
+    bot = "L" + px + "," + (mid + r).toFixed(1) + " " + bot;
+  }
+  host.innerHTML = '<svg viewBox="0 0 ' + W + " " + H +
+    '" style="width:100%;height:auto;display:block">' +
+    '<path d="' + top + bot + 'Z" fill="#3a4654" stroke="#ffb454" stroke-width="1.5"/></svg>';
+}
+function setDepths(values) {
+  values.forEach((v, i) => { $("depth" + i).value = v; });
+  refreshGrooveDiagram(); run();
+}
+$("presetDepth10").addEventListener("click", () => setDepths(Array(8).fill(10)));
+$("presetDepth25").addEventListener("click", () => setDepths(Array(8).fill(25)));
+$("presetDepth50").addEventListener("click", () => setDepths(Array(8).fill(50)));
+$("presetDepthRamp").addEventListener("click",
+  () => setDepths([0, 10, 20, 30, 40, 50, 60, 70]));
+refreshGrooveDiagram();
+
+// ---- NA band panel ----
+const BAND_EDGES = [0, 0.1, 0.2, 0.35, 0.6, Infinity];
+const BAND_DEFAULTS = [40, 30, 15, 10, 5];
+(function buildBandRows() {
+  const host = $("bandRows");
+  for (let i = 0; i < 5; i++) {
+    const row = document.createElement("div");
+    row.style.cssText = "display:grid;grid-template-columns:170px 1fr 90px;gap:12px;align-items:center;margin:6px 0";
+    row.innerHTML =
+      '<span id="bandLabel' + i + '" class="note"></span>' +
+      '<input id="band' + i + '" type="range" min="0" max="100" step="1" value="' +
+        BAND_DEFAULTS[i] + '" style="padding:0">' +
+      '<span id="bandVal' + i + '" class="note" style="text-align:right"></span>';
+    host.appendChild(row);
+    row.querySelector("input").addEventListener("input", () => refreshBandLabels());
+    row.querySelector("input").addEventListener("change", run);
+  }
+})();
+function bandWeights() {
+  return BAND_DEFAULTS.map((_, i) => parseFloat($("band" + i).value));
+}
+function refreshBandLabels(naMax) {
+  const w = bandWeights(), tot = w.reduce((a, b) => a + b, 0) || 1;
+  for (let i = 0; i < 5; i++) {
+    const hi = BAND_EDGES[i + 1] === Infinity
+      ? (naMax ? naMax.toFixed(2) : "max") : BAND_EDGES[i + 1].toFixed(2);
+    $("bandLabel" + i).textContent =
+      "NA " + BAND_EDGES[i].toFixed(2) + " – " + hi;
+    $("bandVal" + i).textContent = (100 * w[i] / tot).toFixed(0) + "% of power";
+  }
+}
+function setBands(values) {
+  values.forEach((v, i) => { $("band" + i).value = v; });
+  refreshBandLabels(); run();
+}
+function refreshLaunchPanels() {
+  const modes = $("launchType").value === "modes";
+  $("modeBands").style.display = modes ? "block" : "none";
+  $("gaussPanel").style.display = modes ? "none" : "block";
+}
+$("launchType").addEventListener("change", () => { refreshLaunchPanels(); run(); });
+$("presetLowNA").addEventListener("click", () => setBands([60, 25, 10, 4, 1]));
+$("presetEqualNA").addEventListener("click", () => setBands([20, 20, 20, 20, 20]));
+$("presetHighNA").addEventListener("click", () => setBands([5, 10, 20, 30, 35]));
+refreshBandLabels(); refreshLaunchPanels();
+
+
+// ---- output spectrum + per-mode eta scan ----
+let etaScanRows = [];
+function fmtPct(v) { return (100 * v).toFixed(2) + "%"; }
+function drawSpectrum(p, r) {
+  const si = outputSpectrum(p, r.initialRe, r.initialIm);
+  const so = outputSpectrum(p, r.finalRe, r.finalIm);
+  const cv = $("specChart"), ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height, padL = 46, padR = 10, padT = 12, padB = 30;
+  ctx.clearRect(0, 0, W, H);
+  const labels = ["NA 0–0.1", "0.1–0.2", "0.2–0.35", "0.35–0.6", "0.6–max"];
+  const bw = (W - padL - padR) / 5;
+  ctx.font = "11px sans-serif";
+  for (let i = 0; i < 5; i++) {
+    const inF = si.total ? si.bins[i].power / si.total : 0;
+    const outF = so.total ? so.bins[i].power / so.total : 0;
+    const x0 = padL + i * bw;
+    ctx.fillStyle = "#57c7ff";
+    ctx.fillRect(x0 + bw * 0.18, padT + (1 - inF) * (H - padT - padB),
+                 bw * 0.28, inF * (H - padT - padB));
+    ctx.fillStyle = "#ffb454";
+    ctx.fillRect(x0 + bw * 0.52, padT + (1 - outF) * (H - padT - padB),
+                 bw * 0.28, outF * (H - padT - padB));
+    ctx.fillStyle = "#93a1b0";
+    ctx.fillText(labels[i], x0 + bw * 0.18, H - 10);
+    ctx.fillText((100 * outF).toFixed(1) + "%", x0 + bw * 0.52,
+                 padT + (1 - outF) * (H - padT - padB) - 4);
+  }
+  const high = f => so.bins.slice(f).reduce((a, b) => a + b.power, 0);
+  const high02 = high(2), high035 = high(3);
+  $("specSummary").innerHTML =
+    "Guided output η = <b>" + fmtPct(so.total / Math.max(si.total, 1e-12)) +
+    "</b> of guided input. Generated high-angle modes: NA &gt; 0.2 is <b>" +
+    fmtPct(so.total ? high02 / so.total : 0) + " of guided output</b> (" +
+    fmtPct(high02 / Math.max(si.total, 1e-12)) + " of input); NA &gt; 0.35 is <b>" +
+    fmtPct(so.total ? high035 / so.total : 0) + " of guided output</b> (" +
+    fmtPct(high035 / Math.max(si.total, 1e-12)) + " of input).";
+  $("specTable").innerHTML = si.bins.map((b, i) =>
+    "<div>" + labels[i] + " · " + b.count + " modes · input " +
+    fmtPct(si.total ? b.power / si.total : 0) + " → output " +
+    fmtPct(so.total ? so.bins[i].power / so.total : 0) +
+    " of guided (" + fmtPct(so.bins[i].power / Math.max(si.total, 1e-12)) +
+    " of input)</div>").join("");
+  return { si, so };
+}
+let etaScanCancel = false;
+$("etaScan").addEventListener("click", () => {
+  const p = readParams();
+  const targets = [0.005, 0.01, 0.02, 0.03, 0.05, 0.07, 0.1, 0.15, 0.2, 0.35];
+  etaScanRows = []; etaScanCancel = false;
+  $("etaCsv").disabled = true;
+  let idx = 0;
+  const step = () => {
+    if (etaScanCancel || idx >= targets.length) {
+      $("etaStatus").textContent = etaScanCancel ? "scan cancelled" :
+        "scan done: " + etaScanRows.length + " modes";
+      $("etaCsv").disabled = etaScanRows.length === 0;
+      return;
+    }
+    const target = targets[idx];
+    $("etaStatus").textContent = "scanning mode " + (idx + 1) + "/" +
+      targets.length + " (NA≈" + target + ")…";
+    setTimeout(() => {
+      const launch = buildModeLaunch(p,
+        [{ naLo: target - 0.001, naHi: target + 0.001, weight: 1 }], 1);
+      const r = solveBPM({ ...p, launchField: launch.field });
+      const so = outputSpectrum(p, r.finalRe, r.finalIm);
+      const high02 = so.bins.slice(2).reduce((a, b) => a + b.power, 0);
+      etaScanRows.push({ na: target, eta: so.total,
+        high02ofGuided: so.total ? high02 / so.total : 0,
+        high02ofInput: high02 });
+      $("etaTable").innerHTML =
+        "<div><b>η per mode</b> (single-mode BPM, guided output / input) · " +
+        "high-angle generation NA&gt;0.2</div>" +
+        etaScanRows.map(row =>
+          "<div>input NA≈" + row.na.toFixed(3) + " · η " + fmtPct(row.eta) +
+          " · NA&gt;0.2: " + fmtPct(row.high02ofGuided) +
+          " of guided output (" + fmtPct(row.high02ofInput) +
+          " of input)</div>").join("");
+      idx++; step();
+    }, 20);
+  };
+  step();
+});
+$("etaCsv").addEventListener("click", () => {
+  const lines = ["input_NA,eta,highNA02_frac_of_guided,highNA02_frac_of_input"];
+  for (const row of etaScanRows)
+    lines.push([row.na, row.eta.toExponential(6),
+                row.high02ofGuided.toExponential(6),
+                row.high02ofInput.toExponential(6)].join(","));
+  const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "mode-eta-scan.csv";
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
 function run() {
   const p = readParams();
   $("status").textContent = "running…";
   setTimeout(() => {
     const t0 = performance.now();
+    if ($("launchType").value === "modes") {
+      const w = bandWeights();
+      const bands = w.map((weight, i) => ({
+        naLo: BAND_EDGES[i],
+        naHi: BAND_EDGES[i + 1] === Infinity ? 1e9 : BAND_EDGES[i + 1],
+        weight
+      }));
+      const launch = buildModeLaunch(p, bands, 48);
+      p.launchField = launch.field;
+      refreshBandLabels(launch.naMax);
+      $("modeInfo").textContent = launch.totalModes + " guided modes · V = " +
+        launch.V.toFixed(0) + " · NA max = " + launch.naMax.toFixed(2);
+      const highFrac = launch.bandInfo.slice(3)
+        .reduce((a, b) => a + b.powerFrac, 0);
+      const mw = $("modeWarn");
+      if (highFrac > 0.2) {
+        mw.style.display = "block";
+        mw.textContent = Math.round(100 * highFrac) +
+          "% of the power is in NA > 0.35 modes: paraxial BPM is only " +
+          "qualitative there, but those modes are stripped almost completely " +
+          "either way — the remaining power is set by the low-NA share.";
+      } else mw.style.display = "none";
+    } else {
+      $("modeInfo").textContent = "";
+    }
     const r = solveBPM(p);
     $("mStrip").textContent = r.stripDb.toFixed(2);
     $("mRemain").textContent = r.remainPct.toFixed(2);
@@ -401,7 +945,7 @@ function run() {
         " µm for this cladding size — high-angle cladding light will be inaccurate. " +
         "Treat results as qualitative until we add a finer / radial grid.";
     } else warn.style.display = "none";
-    drawHeat(r, p); drawChart(r, p);
+    drawHeat(r, p); drawChart(r, p); drawSpectrum(p, r);
     $("status").textContent = r.steps + " steps, " +
       ((performance.now() - t0) / 1000).toFixed(2) + " s";
   }, 10);
@@ -409,9 +953,11 @@ function run() {
 
 $("run").addEventListener("click", run);
 $("presetClad").addEventListener("click", () => {
+  $("launchType").value = "gaussian"; refreshLaunchPanels();
   $("launchOffset").value = 100; $("launchWidth").value = 60; $("launchAngle").value = 2; run();
 });
 $("presetCore").addEventListener("click", () => {
+  $("launchType").value = "gaussian"; refreshLaunchPanels();
   $("launchOffset").value = 0; $("launchWidth").value = 8; $("launchAngle").value = 0; run();
 });
 run();
