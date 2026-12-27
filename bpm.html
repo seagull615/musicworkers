@@ -47,7 +47,7 @@
   <p class="sub">Beam Propagation Method simulation of cladding light leaking out through a
   high-index stripper coating. 1D transverse (slab) analogue of the fiber, paraxial
   finite-difference BPM with Crank–Nicolson stepping and absorbing boundaries.
-  Default geometry: 400 µm diameter fiber, 8 cm long (70 mm stripper section), outer cladding = air. Other numbers are editable starting values.</p>
+  Default geometry: 400 µm diameter glass tube, 8 cm long, with 8 carved groove sections alternating with uncarved sections (5 mm each), outer cladding = air. Groove depths are independent; other numbers are editable starting values.</p>
 
   <div class="card">
     <div class="controls">
@@ -57,10 +57,8 @@
       <div><label>n CORE</label><input id="nCore" type="number" step="0.001" value="1.452"></div>
       <div><label>n CLADDING</label><input id="nClad" type="number" step="0.001" value="1.444"></div>
       <div><label>n OUTER CLADDING (normal)</label><input id="nCoatLow" type="number" step="0.001" value="1.000"></div>
-      <div><label>n STRIPPER COATING</label><input id="nCoatHigh" type="number" step="0.001" value="1.460"></div>
+      <div><label>n GROOVE FILL</label><input id="nCoatHigh" type="number" step="0.001" value="1.460"></div>
       <div><label>TOTAL LENGTH (mm)</label><input id="totalMm" type="number" step="1" value="80"></div>
-      <div><label>STRIPPER START (mm)</label><input id="stripStartMm" type="number" step="0.5" value="5"></div>
-      <div><label>STRIPPER LENGTH (mm)</label><input id="stripLenMm" type="number" step="0.5" value="70"></div>
       <div><label>STEP dz (µm)</label><input id="dzUm" type="number" step="0.5" value="10"></div>
     </div>
     <div class="row">
@@ -71,6 +69,27 @@
     </div>
   </div>
 
+
+
+  <div class="card" id="groovePanel">
+    <b>Groove geometry — 8 carved sections, alternating</b>
+    <p class="note" style="margin:8px 0">
+      Uncarved 5 mm – carved 5 mm, repeated 8 times over the 8 cm tube
+      (segment length = total length / 16). Each groove depth is independent:
+      local glass radius = cladding radius − depth. Uncarved sections face the
+      outer cladding (air by default); grooves face the groove fill index above
+      (set it to 1.0 for air grooves).
+    </p>
+    <div id="grooveDiagram" style="display:flex;align-items:flex-end;gap:2px;height:64px;margin:6px 0 2px"></div>
+    <div class="axis"><span>z = 0 (input)</span><span>uncarved / carved × 8</span><span>z = 8 cm (output)</span></div>
+    <div id="depthRows" class="controls" style="margin-top:12px"></div>
+    <div class="row">
+      <button class="ghost" id="presetDepth10">All depths 10 µm</button>
+      <button class="ghost" id="presetDepth25">All depths 25 µm</button>
+      <button class="ghost" id="presetDepth50">All depths 50 µm</button>
+      <button class="ghost" id="presetDepthRamp">Ramp 0 → 70 µm</button>
+    </div>
+  </div>
 
   <div class="card" id="launchPanel">
     <div class="row" style="margin-top:0">
@@ -104,7 +123,7 @@
 
   <div class="card">
     <div class="metrics">
-      <div class="metric"><div class="k">STRIPPING (fiber power, stripper in → out)</div>
+      <div class="metric"><div class="k">STRIPPING (input → output)</div>
         <div class="v"><span id="mStrip">–</span> <span class="u">dB</span></div></div>
       <div class="metric"><div class="k">FIBER POWER REMAINING (end)</div>
         <div class="v"><span id="mRemain">–</span> <span class="u">% of input</span></div></div>
@@ -118,7 +137,7 @@
 
   <div class="card">
     <canvas id="heat" class="plot" width="1000" height="430"></canvas>
-    <div class="axis"><span>z = 0</span><span>intensity |u(x,z)|², log scale, axes not to scale · horizontal lines: core / cladding boundary · shaded band: stripper</span><span id="zEnd">z</span></div>
+    <div class="axis"><span>z = 0</span><span>intensity |u(x,z)|², log scale, axes not to scale · horizontal lines: core / cladding boundary · shaded bands: grooves</span><span id="zEnd">z</span></div>
   </div>
 
   <div class="card">
@@ -126,7 +145,7 @@
     <div class="legend">
       <span><span class="sw" style="background:#ffb454"></span>power inside fiber (core+cladding)</span>
       <span><span class="sw" style="background:#57c7ff"></span>power inside core</span>
-      <span>shaded band: stripper section</span>
+      <span>shaded bands: groove sections</span>
     </div>
   </div>
 
@@ -137,10 +156,12 @@
       <button class="ghost" id="etaCsv">Download η per mode (CSV)</button>
     </div>
     <p class="note" style="margin:8px 0">
-      η<sub>m</sub> = exp(−2·Im(β<sub>m</sub>)·L<sub>strip</sub>), where β<sub>m</sub> is the
-      complex (leaky-mode) root of the characteristic equation in the stripper section.
-      Lead-in/out with the outer cladding are guided (η = 1), so this is the full
-      input-to-output efficiency of each mode. <span id="etaSummary"></span>
+      η<sub>m</sub> = exp(−2·Σ<sub>i</sub> α<sub>m,i</sub>·L<sub>segment</sub>), summed over the
+      8 grooves, where α<sub>m,i</sub> = Im(β<sub>m,i</sub>) from the complex (leaky-mode)
+      characteristic equation at groove i's local radius and fill index.
+      Uncarved sections are guided (α = 0), so this is the full
+      input-to-output efficiency of each mode. Transition coupling between
+      sections is neglected in η; the BPM propagation includes it. <span id="etaSummary"></span>
     </p>
     <canvas id="etaChart" class="plot" width="1000" height="320" style="background:#0d1116"></canvas>
     <div class="axis"><span>mode NA (log scale)</span><span>η per mode (log scale) · vertical lines: NA band edges</span><span id="etaNaMax"></span></div>
@@ -161,9 +182,11 @@
     <code>n₀ = n_cladding</code>. Paraxial equation
     <code>∂u/∂z = i/(2k₀n₀)·∂²u/∂x² + i·k₀(n²−n₀²)/(2n₀)·u</code>,
     solved by Crank–Nicolson finite differences (grid auto-sized to keep dx ≲ 0.3 µm).
-    Outside the inner cladding is the outer cladding — air by default, so cladding light
-    stays guided — replaced by the high-index stripper coating in the stripper section,
-    where cladding light refracts out and is absorbed at the domain edge.
+    The tube alternates uncarved sections (full 400 µm diameter, outer cladding = air
+    by default, cladding light guided) with 8 carved groove sections of independent
+    depth (local radius = 200 µm − depth), filled with the groove fill index
+    (1.460 by default), where cladding light refracts out and is absorbed at the
+    domain edge. Deeper grooves strip much more strongly.
     In mode launch, the input field is a superposition of guided modes from the slab
     characteristic equation <code>u·tan(u − mπ/2) = √(V² − u²)</code>, with
     <code>u = κa</code>, <code>V = k₀a√(n_clad² − n_outer²)</code> and mode
@@ -174,7 +197,7 @@
     <b>Limits of v1.</b> This is a 1D slab analogue, not the round fiber, and paraxial BPM
     underestimates very high-angle cladding modes. Use it for trends — stripper length,
     coating index, launch condition — then we refine: radial geometry, wide-angle BPM,
-    and heat deposited in the coating. Stripping depends strongly on mode NA: low-NA modes are the hardest to strip and dominate what remains, while NA ≳ 0.2 modes are essentially fully stripped in 70 mm. Paraxial BPM is only qualitative for the highest-NA modes, but they contribute almost nothing to the remaining power either way.
+    and heat deposited in the coating. Stripping depends strongly on mode NA: low-NA modes are the hardest to strip and dominate what remains, while NA ≳ 0.2 modes are essentially fully stripped by the grooves. Paraxial BPM is only qualitative for the highest-NA modes, but they contribute almost nothing to the remaining power either way.
   </div>
 </div>
 
@@ -308,21 +331,40 @@ function buildModeLaunch(p, bands, maxPerBand) {
 }
 
 
-/* Per-mode transmission eta through the stripper section.
-   In the stripper, the outer index is nCoatHigh. If it exceeds nClad the
-   cladding modes become leaky: the characteristic equation
-     u * tan(u - m*pi/2) = w,   w^2 = -(k0 a)^2 (nStrip^2 - nClad^2) - u^2
+/* Per-mode transmission eta, input to output.
+   Geometry: alternating uncarved / carved (groove) sections over the total
+   length. With G grooves there are 2G equal segments (uncarved first), each
+   total/(2G) long. Groove i has independent depth depths[i], so the local
+   glass half-width is a_i = cladR - depths[i] and the groove is filled with
+   index nCoatHigh; uncarved sections keep radius cladR and outer index
+   nCoatLow (air by default).
+   In a groove, if the fill index exceeds nClad the cladding modes become
+   leaky: the characteristic equation
+     u * tan(u - m*pi/2) = w,   w^2 = -(k0 a_i)^2 (nFill^2 - nClad^2) - u^2
    with the outgoing-wave branch of w (Im w < 0) has complex roots u,
-   giving complex beta. Power decays as exp(-2 Im(beta) z), so
-     eta_m = exp(-2 Im(beta_m) * L_strip).
-   Lead-in/out sections (outer cladding) are guided, eta = 1 there, and
-   entrance coupling is taken as 1. Validated against single-mode BPM
-   (no core): eta agrees within ~1 dB for NA <= 0.05, where eta matters;
-   above that eta is effectively zero. */
+   giving complex beta and field attenuation alpha_i = Im(beta).
+     eta_m = exp(-2 * sum_i alpha_{m,i} * L_segment).
+   Uncarved sections are guided (alpha = 0); transition coupling between
+   sections is neglected in eta (the BPM field propagation includes it).
+   Validated against single-mode BPM (no core, continuous stripper):
+   eta agrees within ~1 dB for NA <= 0.05, where eta matters. */
 function modeEta(p) {
   const a = p.cladR, k0 = 2 * Math.PI / p.lambda;
   const { V, naMax, modes } = slabModes(p.lambda, a, p.nClad, p.nCoatLow);
-  const V2sq = (k0 * a) ** 2 * (p.nCoatHigh ** 2 - p.nClad ** 2);
+  // sections: [{radius, outer, length}] — grooves only (uncarved alpha = 0
+  // when outer index guides; if it does not, it is included as a section)
+  let sections;
+  if (p.grooves && p.grooves.depths.length) {
+    const G = p.grooves.depths.length, segLen = p.total / (2 * G);
+    sections = p.grooves.depths.map(depth => ({
+      radius: Math.max(p.coreR, a - depth),
+      outer: p.nCoatHigh, length: segLen
+    }));
+    if (p.nCoatLow > p.nClad)
+      sections.push({ radius: a, outer: p.nCoatLow, length: p.total / 2 });
+  } else {
+    sections = [{ radius: a, outer: p.nCoatHigh, length: p.stripLen }];
+  }
   // complex helpers, [re, im]
   const csqrt = z => {
     const r = Math.hypot(z[0], z[1]);
@@ -335,13 +377,15 @@ function modeEta(p) {
     const d = Math.cos(2 * z[0]) + Math.cosh(2 * z[1]);
     return [Math.sin(2 * z[0]) / d, Math.sinh(2 * z[1]) / d];
   };
-  const wOf = u => {
-    // w^2 = -V2sq - u^2 ; outgoing branch: Im w < 0 (or Re w > 0 if real)
-    let w = csqrt([-V2sq - (u[0] * u[0] - u[1] * u[1]), -2 * u[0] * u[1]]);
-    if (w[1] > 0) w = [-w[0], -w[1]];
-    return w;
-  };
-  for (const md of modes) {
+  // leaky attenuation alpha for mode md in one section
+  function sectionAlpha(md, sec) {
+    const ai = sec.radius;
+    const V2sq = (k0 * ai) ** 2 * (sec.outer ** 2 - p.nClad ** 2);
+    const wOf = u => {
+      let w = csqrt([-V2sq - (u[0] * u[0] - u[1] * u[1]), -2 * u[0] * u[1]]);
+      if (w[1] > 0) w = [-w[0], -w[1]];
+      return w;
+    };
     // Solve in s = (m+1)*pi/2 - u (distance to the tan pole), where
     // the equation is tan(s) = u/w(u), smooth even for leaky roots.
     const pole = (md.m + 1) * Math.PI / 2;
@@ -368,15 +412,24 @@ function modeEta(p) {
       if (sm < 1e-13) break;
     }
     const u = [pole - sv[0], -sv[1]];
-    // beta = sqrt((k0 nClad)^2 - (u/a)^2), Im beta >= 0
-    const uoa = [u[0] / a, u[1] / a];
+    const uoa = [u[0] / ai, u[1] / ai];
     let beta = csqrt([(k0 * p.nClad) ** 2 - (uoa[0] ** 2 - uoa[1] ** 2),
                       -2 * uoa[0] * uoa[1]]);
     if (beta[1] < 0) beta = [-beta[0], -beta[1]];
-    md.alpha = Math.max(0, beta[1]);            // field attenuation, 1/m
-    md.eta = Math.exp(-2 * md.alpha * p.stripLen);
-    md.etaDb = 8.685889638 * md.alpha * p.stripLen;  // -10 log10(eta)
-    md.neff = beta[0] / k0;
+    return { alpha: Math.max(0, beta[1]), neff: beta[0] / k0 };
+  }
+  for (const md of modes) {
+    let alphaLen = 0, grooveLen = 0, neff = md.beta / k0;
+    for (const sec of sections) {
+      const r = sectionAlpha(md, sec);
+      alphaLen += r.alpha * sec.length;
+      grooveLen += sec.length;
+      neff = r.neff;
+    }
+    md.alpha = grooveLen ? alphaLen / grooveLen : 0;  // avg in grooves, 1/m
+    md.eta = Math.exp(-2 * alphaLen);
+    md.etaDb = 8.685889638 * alphaLen;               // -10 log10(eta)
+    md.neff = neff;
   }
   return { V, naMax, modes };
 }
@@ -394,12 +447,13 @@ function solveBPM(p) {
   for (let i = 0; i < N; i++) x[i] = -half + i * dx;
 
   // index profile for a coating index nCoat; complex n in absorbing edge layers
-  function profile(nCoat) {
+  function profile(nCoat, cladRadius) {
+    cladRadius = cladRadius || p.cladR;
     const nRe = new Float64Array(N), nIm = new Float64Array(N);
     const absorbStart = half * 0.82, kappaMax = 0.03;
     for (let i = 0; i < N; i++) {
       const ax = Math.abs(x[i]);
-      nRe[i] = ax <= p.coreR ? p.nCore : (ax <= p.cladR ? p.nClad : nCoat);
+      nRe[i] = ax <= p.coreR ? p.nCore : (ax <= cladRadius ? p.nClad : nCoat);
       if (ax > absorbStart) {
         const t = (ax - absorbStart) / (half - absorbStart);
         nIm[i] = kappaMax * t * t;
@@ -476,11 +530,37 @@ function solveBPM(p) {
     }
   }
 
-  const diagNormal  = diagFor(profile(p.nCoatLow));
-  const diagStrip   = diagFor(profile(p.nCoatHigh));
-  const factNormal  = factorA(diagNormal);
-  const factStrip   = factorA(diagStrip);
-  const inStripper  = z => z >= p.stripStart && z < p.stripStart + p.stripLen;
+  // Region at position z: uncarved (full radius, outer cladding) or
+  // groove i (radius cladR-depths[i], groove fill). Without p.grooves,
+  // the legacy continuous stripper section is used.
+  const grooveDepths = (p.grooves && p.grooves.depths.length)
+    ? p.grooves.depths : null;
+  const segLen = grooveDepths ? p.total / (2 * grooveDepths.length) : 0;
+  function regionAt(z) {
+    if (grooveDepths) {
+      const seg = Math.min(2 * grooveDepths.length - 1,
+                           Math.floor(z / segLen));
+      if (seg % 2 === 1) {
+        const depth = grooveDepths[(seg - 1) / 2];
+        return { radius: Math.max(p.coreR, p.cladR - depth),
+                 outer: p.nCoatHigh, groove: (seg - 1) / 2 };
+      }
+      return { radius: p.cladR, outer: p.nCoatLow, groove: -1 };
+    }
+    const inStrip = z >= p.stripStart && z < p.stripStart + p.stripLen;
+    return { radius: p.cladR,
+             outer: inStrip ? p.nCoatHigh : p.nCoatLow,
+             groove: inStrip ? 0 : -1 };
+  }
+  const regionCache = new Map();
+  function regionOps(region) {
+    const key = region.radius + "|" + region.outer;
+    if (!regionCache.has(key)) {
+      const diag = diagFor(profile(region.outer, region.radius));
+      regionCache.set(key, { diag, fact: factorA(diag) });
+    }
+    return regionCache.get(key);
+  }
 
   // launch field: Gaussian, optionally tilted by launchAngle (rad, in cladding)
   let uRe = new Float64Array(N), uIm = new Float64Array(N);
@@ -494,12 +574,13 @@ function solveBPM(p) {
   const rhsRe = new Float64Array(N), rhsIm = new Float64Array(N);
   let vRe = new Float64Array(N), vIm = new Float64Array(N);
 
-  function powers(uR, uI) {
+  function powers(uR, uI, radius) {
+    radius = radius || p.cladR;
     let core = 0, fiber = 0, total = 0;
     for (let i = 0; i < N; i++) {
       const s = uR[i] * uR[i] + uI[i] * uI[i];
       total += s;
-      if (Math.abs(x[i]) <= p.cladR) fiber += s;
+      if (Math.abs(x[i]) <= radius) fiber += s;
       if (Math.abs(x[i]) <= p.coreR) core += s;
     }
     return { core: core * dx, fiber: fiber * dx, total: total * dx };
@@ -524,16 +605,17 @@ function solveBPM(p) {
 
   for (let s = 1; s <= steps; s++) {
     const zPrev = (s - 1) * dz, zNext = s * dz;
-    applyB(inStripper(zPrev) ? diagStrip : diagNormal, uRe, uIm, rhsRe, rhsIm);
-    solveA(inStripper(zNext) ? factStrip : factNormal, rhsRe, rhsIm, vRe, vIm);
+    applyB(regionOps(regionAt(zPrev)).diag, uRe, uIm, rhsRe, rhsIm);
+    solveA(regionOps(regionAt(zNext)).fact, rhsRe, rhsIm, vRe, vIm);
     [uRe, vRe] = [vRe, uRe]; [uIm, vIm] = [vIm, uIm];
-    const pw = powers(uRe, uIm);
+    const pw = powers(uRe, uIm, regionAt(zNext).radius);
     powerFiber[s] = pw.fiber; powerCore[s] = pw.core; powerTotal[s] = pw.total;
     if (s % every === 0 || s === steps) snapshot(zNext);
   }
 
   const idxAt = z => Math.min(steps, Math.max(0, Math.round(z / dz)));
-  const iIn = idxAt(p.stripStart), iOut = idxAt(p.stripStart + p.stripLen);
+  const iIn = grooveDepths ? 0 : idxAt(p.stripStart);
+  const iOut = grooveDepths ? steps : idxAt(p.stripStart + p.stripLen);
   return {
     x, dx, dz, steps, half, snapshots, snapZ,
     powerFiber, powerCore, powerTotal, p0,
@@ -559,8 +641,8 @@ function readParams() {
     nCore: num("nCore"), nClad: num("nClad"),
     nCoatLow: num("nCoatLow"), nCoatHigh: num("nCoatHigh"),
     total: num("totalMm") * 1e-3,
-    stripStart: num("stripStartMm") * 1e-3,
-    stripLen: num("stripLenMm") * 1e-3,
+    grooves: { depths: [0,1,2,3,4,5,6,7].map(i =>
+      Math.max(0, num("depth" + i)) * 1e-6) },
     launchOffset: num("launchOffset") * 1e-6,
     launchWidth: num("launchWidth") * 1e-6,
     launchAngle: num("launchAngle") * Math.PI / 180,
@@ -598,17 +680,33 @@ function drawHeat(r, p) {
   ctx.imageSmoothingEnabled = true;
   ctx.clearRect(0, 0, cv.width, cv.height);
   ctx.drawImage(off, 0, 0, cv.width, cv.height);
-  // stripper band
+  // groove bands
   const zx = z => z / p.total * cv.width;
+  const segs = grooveSegments(p);
   ctx.fillStyle = "rgba(255,255,255,0.10)";
-  ctx.fillRect(zx(p.stripStart), 0, zx(p.stripLen), cv.height);
-  // core / cladding boundaries
+  for (const g of segs) ctx.fillRect(zx(g.z0), 0, zx(g.z1) - zx(g.z0), cv.height);
+  // core boundary + stepped cladding boundary
   const xy = xv => (1 - (xv + r.half) / (2 * r.half)) * cv.height;
   ctx.strokeStyle = "rgba(255,255,255,0.55)"; ctx.setLineDash([5, 4]); ctx.lineWidth = 1;
-  for (const xv of [p.coreR, -p.coreR, p.cladR, -p.cladR]) {
+  for (const xv of [p.coreR, -p.coreR]) {
     ctx.beginPath(); ctx.moveTo(0, xy(xv)); ctx.lineTo(cv.width, xy(xv)); ctx.stroke();
   }
   ctx.setLineDash([]);
+  ctx.strokeStyle = "rgba(255,255,255,0.8)"; ctx.lineWidth = 1.5;
+  for (const sign of [1, -1]) {
+    ctx.beginPath();
+    let zPrev = 0;
+    ctx.moveTo(0, xy(sign * p.cladR));
+    for (const g of segs) {
+      ctx.lineTo(zx(g.z0), xy(sign * p.cladR));
+      ctx.lineTo(zx(g.z0), xy(sign * g.radius));
+      ctx.lineTo(zx(g.z1), xy(sign * g.radius));
+      ctx.lineTo(zx(g.z1), xy(sign * p.cladR));
+      zPrev = g.z1;
+    }
+    ctx.lineTo(cv.width, xy(sign * p.cladR));
+    ctx.stroke();
+  }
   $("zEnd").textContent = "z = " + (p.total * 1e3).toFixed(0) + " mm";
 }
 
@@ -619,7 +717,8 @@ function drawChart(r, p) {
   const zx = z => padL + z / p.total * (W - padL - padR);
   const yy = v => padT + (1 - v) * (H - padT - padB);
   ctx.fillStyle = "rgba(255,255,255,0.07)";
-  ctx.fillRect(zx(p.stripStart), padT, zx(p.stripStart + p.stripLen) - zx(p.stripStart), H - padT - padB);
+  for (const g of grooveSegments(p))
+    ctx.fillRect(zx(g.z0), padT, zx(g.z1) - zx(g.z0), H - padT - padB);
   ctx.strokeStyle = "#28323d"; ctx.fillStyle = "#93a1b0"; ctx.font = "11px sans-serif";
   for (const v of [0, 0.25, 0.5, 0.75, 1]) {
     ctx.beginPath(); ctx.moveTo(padL, yy(v)); ctx.lineTo(W - padR, yy(v)); ctx.stroke();
@@ -642,6 +741,62 @@ function drawChart(r, p) {
   line(r.powerCore, "#57c7ff");
 }
 
+
+
+// ---- groove geometry panel ----
+const N_GROOVES = 8, DEPTH_DEFAULT = 25;
+(function buildDepthRows() {
+  const host = $("depthRows");
+  for (let i = 0; i < N_GROOVES; i++) {
+    const div = document.createElement("div");
+    div.innerHTML = "<label>GROOVE " + (i + 1) + " DEPTH (µm)</label>" +
+      '<input id="depth' + i + '" type="number" step="1" min="0" value="' +
+      DEPTH_DEFAULT + '">';
+    host.appendChild(div);
+    div.querySelector("input").addEventListener("input", refreshGrooveDiagram);
+    div.querySelector("input").addEventListener("change", run);
+  }
+})();
+function grooveDepthsUm() {
+  return Array.from({length: N_GROOVES}, (_, i) =>
+    Math.max(0, parseFloat($("depth" + i).value) || 0));
+}
+function grooveSegments(p) {
+  const depths = (p.grooves && p.grooves.depths) || [];
+  const segLen = p.total / (2 * Math.max(1, depths.length));
+  return depths.map((depth, i) => ({
+    z0: (2 * i + 1) * segLen, z1: (2 * i + 2) * segLen,
+    depth, radius: Math.max(p.coreR, p.cladR - depth)
+  }));
+}
+function refreshGrooveDiagram() {
+  const host = $("grooveDiagram");
+  const cladR = num("cladDia") / 2, depths = grooveDepthsUm();
+  host.innerHTML = "";
+  for (let seg = 0; seg < 2 * N_GROOVES; seg++) {
+    const groove = seg % 2 === 1;
+    const depth = groove ? depths[(seg - 1) / 2] : 0;
+    const frac = Math.max(0.05, (cladR - depth) / cladR);
+    const block = document.createElement("div");
+    block.style.cssText = "flex:1;border-radius:3px 3px 0 0;height:" +
+      Math.round(64 * frac) + "px;background:" +
+      (groove ? "var(--accent)" : "#3a4654");
+    block.title = groove
+      ? "groove " + ((seg + 1) / 2) + ": depth " + depth + " µm"
+      : "uncarved";
+    host.appendChild(block);
+  }
+}
+function setDepths(values) {
+  values.forEach((v, i) => { $("depth" + i).value = v; });
+  refreshGrooveDiagram(); run();
+}
+$("presetDepth10").addEventListener("click", () => setDepths(Array(8).fill(10)));
+$("presetDepth25").addEventListener("click", () => setDepths(Array(8).fill(25)));
+$("presetDepth50").addEventListener("click", () => setDepths(Array(8).fill(50)));
+$("presetDepthRamp").addEventListener("click",
+  () => setDepths([0, 10, 20, 30, 40, 50, 60, 70]));
+refreshGrooveDiagram();
 
 // ---- NA band panel ----
 const BAND_EDGES = [0, 0.1, 0.2, 0.35, 0.6, Infinity];
