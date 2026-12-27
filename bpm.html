@@ -47,7 +47,7 @@
   <p class="sub">Beam Propagation Method simulation of cladding light leaking out through a
   high-index stripper coating. 1D transverse (slab) analogue of the fiber, paraxial
   finite-difference BPM with Crank–Nicolson stepping and absorbing boundaries.
-  Default geometry: 400 µm diameter fiber, 8 cm long (70 mm stripper section). Other numbers are editable starting values.</p>
+  Default geometry: 400 µm diameter fiber, 8 cm long (70 mm stripper section), outer cladding = air. Other numbers are editable starting values.</p>
 
   <div class="card">
     <div class="controls">
@@ -56,14 +56,11 @@
       <div><label>CLADDING DIAMETER (µm)</label><input id="cladDia" type="number" step="1" value="400"></div>
       <div><label>n CORE</label><input id="nCore" type="number" step="0.001" value="1.452"></div>
       <div><label>n CLADDING</label><input id="nClad" type="number" step="0.001" value="1.444"></div>
-      <div><label>n COATING (normal)</label><input id="nCoatLow" type="number" step="0.001" value="1.370"></div>
-      <div><label>n COATING (stripper)</label><input id="nCoatHigh" type="number" step="0.001" value="1.460"></div>
+      <div><label>n OUTER CLADDING (normal)</label><input id="nCoatLow" type="number" step="0.001" value="1.000"></div>
+      <div><label>n STRIPPER COATING</label><input id="nCoatHigh" type="number" step="0.001" value="1.460"></div>
       <div><label>TOTAL LENGTH (mm)</label><input id="totalMm" type="number" step="1" value="80"></div>
       <div><label>STRIPPER START (mm)</label><input id="stripStartMm" type="number" step="0.5" value="5"></div>
       <div><label>STRIPPER LENGTH (mm)</label><input id="stripLenMm" type="number" step="0.5" value="70"></div>
-      <div><label>LAUNCH OFFSET (µm)</label><input id="launchOffset" type="number" step="1" value="100"></div>
-      <div><label>LAUNCH WIDTH w₀ (µm)</label><input id="launchWidth" type="number" step="1" value="60"></div>
-      <div><label>LAUNCH ANGLE (° in cladding)</label><input id="launchAngle" type="number" step="0.5" value="2"></div>
       <div><label>STEP dz (µm)</label><input id="dzUm" type="number" step="0.5" value="10"></div>
     </div>
     <div class="row">
@@ -71,6 +68,37 @@
       <button class="ghost" id="presetClad">Preset: cladding launch</button>
       <button class="ghost" id="presetCore">Preset: core launch</button>
       <span id="status" class="note"></span>
+    </div>
+  </div>
+
+
+  <div class="card" id="launchPanel">
+    <div class="row" style="margin-top:0">
+      <label style="margin:0">INPUT BEAM</label>
+      <select id="launchType" style="background:#0d1116;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px">
+        <option value="modes" selected>Modes (characteristic equation)</option>
+        <option value="gaussian">Gaussian beam</option>
+      </select>
+      <span id="modeInfo" class="note"></span>
+    </div>
+    <div id="modeBands" style="margin-top:14px">
+      <p class="note" style="margin:0 0 10px">Power proportion by mode NA — low NA on the left, high NA on the right.
+      Sliders are normalised to 100%. Modes are the guided modes of the inner cladding
+      (n = n_cladding) against the outer cladding (default air), from the slab characteristic equation.</p>
+      <div id="bandRows"></div>
+      <div class="row">
+        <button class="ghost" id="presetLowNA">Low-NA heavy</button>
+        <button class="ghost" id="presetEqualNA">Equal bands</button>
+        <button class="ghost" id="presetHighNA">High-NA heavy</button>
+      </div>
+      <p id="modeWarn" class="warn" style="display:none;margin:10px 0 0"></p>
+    </div>
+    <div id="gaussPanel" style="display:none;margin-top:14px">
+      <div class="controls">
+      <div><label>LAUNCH OFFSET (µm)</label><input id="launchOffset" type="number" step="1" value="100"></div>
+      <div><label>LAUNCH WIDTH w₀ (µm)</label><input id="launchWidth" type="number" step="1" value="60"></div>
+      <div><label>LAUNCH ANGLE (° in cladding)</label><input id="launchAngle" type="number" step="0.5" value="2"></div>
+      </div>
     </div>
   </div>
 
@@ -107,13 +135,20 @@
     <code>n₀ = n_cladding</code>. Paraxial equation
     <code>∂u/∂z = i/(2k₀n₀)·∂²u/∂x² + i·k₀(n²−n₀²)/(2n₀)·u</code>,
     solved by Crank–Nicolson finite differences (grid auto-sized to keep dx ≲ 0.3 µm).
-    Outside the cladding sits the coating: low index normally (cladding light stays guided),
-    high index in the stripper section (cladding light refracts out and is absorbed at the
-    domain edge).<br><br>
+    Outside the inner cladding is the outer cladding — air by default, so cladding light
+    stays guided — replaced by the high-index stripper coating in the stripper section,
+    where cladding light refracts out and is absorbed at the domain edge.
+    In mode launch, the input field is a superposition of guided modes from the slab
+    characteristic equation <code>u·tan(u − mπ/2) = √(V² − u²)</code>, with
+    <code>u = κa</code>, <code>V = k₀a√(n_clad² − n_outer²)</code> and mode
+    <code>NA = κ/k₀</code>. Each NA band contributes its slider share of the power,
+    sampled evenly over the modes in the band with fixed random phases (an incoherent
+    mixture approximation). The small core is ignored when generating the modes, then
+    included during propagation.<br><br>
     <b>Limits of v1.</b> This is a 1D slab analogue, not the round fiber, and paraxial BPM
     underestimates very high-angle cladding modes. Use it for trends — stripper length,
     coating index, launch condition — then we refine: radial geometry, wide-angle BPM,
-    and heat deposited in the coating. Stripping depends strongly on the launch angle: low-angle cladding light is the hardest to strip, so sweep the angle before trusting a single number.
+    and heat deposited in the coating. Stripping depends strongly on mode NA: low-NA modes are the hardest to strip and dominate what remains, while NA ≳ 0.2 modes are essentially fully stripped in 70 mm. Paraxial BPM is only qualitative for the highest-NA modes, but they contribute almost nothing to the remaining power either way.
   </div>
 </div>
 
@@ -122,6 +157,97 @@
 /* Pure solver, no DOM. All lengths in metres inside.
    params: lambda, coreR, cladR, nCore, nClad, nCoatLow, nCoatHigh,
            total, stripStart, stripLen, launchOffset, launchWidth, dz, N */
+
+/* Guided modes of the symmetric slab (inner cladding half-width a, index n1,
+   outer cladding n2) from the characteristic equation.
+   u = kappa*a, V = k0*a*sqrt(n1^2-n2^2); mode m: u in (m*pi/2,(m+1)*pi/2) and
+     u * tan(u - m*pi/2) = sqrt(V^2 - u^2)
+   (even m: u tan u = w; odd m: -u cot u = w, with w = gamma*a).
+   Mode NA = kappa/k0, beta = sqrt((k0 n1)^2 - kappa^2). */
+function slabModes(lambda, a, n1, n2) {
+  const k0 = 2 * Math.PI / lambda;
+  const naMax = Math.sqrt(Math.max(0, n1 * n1 - n2 * n2));
+  const V = k0 * a * naMax;
+  const modes = [];
+  for (let m = 0; ; m++) {
+    const lo = m * Math.PI / 2 + 1e-9;
+    const hi = Math.min((m + 1) * Math.PI / 2 - 1e-9, V - 1e-12);
+    if (lo >= V || hi <= lo) break;
+    const f = u => u * Math.tan(u - m * Math.PI / 2) -
+                   Math.sqrt(Math.max(0, V * V - u * u));
+    if (f(lo) > 0) continue;
+    let x0 = lo, x1 = hi;
+    for (let it = 0; it < 80; it++) {
+      const xm = (x0 + x1) / 2;
+      if (f(xm) > 0) x1 = xm; else x0 = xm;
+    }
+    const u = (x0 + x1) / 2, kappa = u / a;
+    const beta = Math.sqrt(Math.max(0, (k0 * n1) ** 2 - kappa ** 2));
+    modes.push({ m, u, kappa, beta, NA: kappa / k0,
+                 gamma: Math.sqrt(Math.max(0, beta ** 2 - (k0 * n2) ** 2)) });
+  }
+  return { V, naMax, modes };
+}
+
+/* Input field as a superposition of slab modes, grouped in NA bands.
+   bands: [{naLo, naHi, weight}] — weight is the share of input power.
+   Up to maxPerBand modes are sampled evenly from each band, with fixed
+   pseudo-random phases (incoherent-mixture approximation).
+   Grid must match solveBPM: half-width = cladR*2.4, N points. */
+function buildModeLaunch(p, bands, maxPerBand) {
+  maxPerBand = maxPerBand || 16;
+  const N = p.N || 1024, half = p.cladR * 2.4, dx = 2 * half / (N - 1);
+  const a = p.cladR;
+  const { V, naMax, modes } = slabModes(p.lambda, a, p.nClad, p.nCoatLow);
+  const re = new Float64Array(N), im = new Float64Array(N);
+  let seed = 123456789;
+  const rand = () => {  // mulberry32, deterministic
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+  const totalWeight = bands.reduce((s, b) => s + Math.max(0, b.weight), 0) || 1;
+  const bandInfo = [];
+  for (const band of bands) {
+    const inBand = modes.filter(md => md.NA >= band.naLo && md.NA < band.naHi);
+    const powerFrac = Math.max(0, band.weight) / totalWeight;
+    const nSample = Math.min(maxPerBand, inBand.length);
+    bandInfo.push({ naLo: band.naLo, naHi: band.naHi, count: inBand.length,
+                    sampled: powerFrac > 0 ? nSample : 0, powerFrac });
+    if (powerFrac <= 0 || nSample === 0) continue;
+    for (let sIdx = 0; sIdx < nSample; sIdx++) {
+      const md = inBand[Math.floor((sIdx + 0.5) * inBand.length / nSample)];
+      const amp = Math.sqrt(powerFrac / nSample);
+      const phase = 2 * Math.PI * rand();
+      const cph = amp * Math.cos(phase), sph = amp * Math.sin(phase);
+      const odd = md.m % 2 === 1;
+      const edge = odd ? Math.sin(md.kappa * a) : Math.cos(md.kappa * a);
+      // mode profile on the grid, normalised to unit power
+      const prof = new Float64Array(N);
+      let norm = 0;
+      for (let i = 0; i < N; i++) {
+        const x = -half + i * dx, ax = Math.abs(x);
+        prof[i] = ax <= a
+          ? (odd ? Math.sin(md.kappa * x) : Math.cos(md.kappa * x))
+          : edge * (odd ? Math.sign(x) : 1) * Math.exp(-md.gamma * (ax - a));
+        norm += prof[i] * prof[i];
+      }
+      const scale = 1 / Math.sqrt(norm * dx);
+      for (let i = 0; i < N; i++) {
+        re[i] += cph * scale * prof[i];
+        im[i] += sph * scale * prof[i];
+      }
+    }
+  }
+  // normalise total input power to 1
+  let pTot = 0;
+  for (let i = 0; i < N; i++) pTot += re[i] * re[i] + im[i] * im[i];
+  const scale = 1 / Math.sqrt(pTot * dx);
+  for (let i = 0; i < N; i++) { re[i] *= scale; im[i] *= scale; }
+  return { field: { re, im }, V, naMax, totalModes: modes.length, bandInfo };
+}
+
 function solveBPM(p) {
   const N = p.N || 1024;
   const half = p.cladR * 2.4;                 // transverse half-width
@@ -231,6 +357,7 @@ function solveBPM(p) {
     const a = Math.exp(-t * t), ph = tilt * (x[i] - p.launchOffset);
     uRe[i] = a * Math.cos(ph); uIm[i] = a * Math.sin(ph);
   }
+  if (p.launchField) { uRe.set(p.launchField.re); uIm.set(p.launchField.im); }
   const rhsRe = new Float64Array(N), rhsIm = new Float64Array(N);
   let vRe = new Float64Array(N), vIm = new Float64Array(N);
 
@@ -283,7 +410,7 @@ function solveBPM(p) {
     corePct: 100 * powerCore[steps] / p0.total
   };
 }
-if (typeof module !== "undefined") module.exports = { solveBPM };
+if (typeof module !== "undefined") module.exports = { solveBPM, slabModes, buildModeLaunch };
 </script>
 
 <script>
@@ -382,11 +509,83 @@ function drawChart(r, p) {
   line(r.powerCore, "#57c7ff");
 }
 
+
+// ---- NA band panel ----
+const BAND_EDGES = [0, 0.1, 0.2, 0.35, 0.6, Infinity];
+const BAND_DEFAULTS = [40, 30, 15, 10, 5];
+(function buildBandRows() {
+  const host = $("bandRows");
+  for (let i = 0; i < 5; i++) {
+    const row = document.createElement("div");
+    row.style.cssText = "display:grid;grid-template-columns:170px 1fr 90px;gap:12px;align-items:center;margin:6px 0";
+    row.innerHTML =
+      '<span id="bandLabel' + i + '" class="note"></span>' +
+      '<input id="band' + i + '" type="range" min="0" max="100" step="1" value="' +
+        BAND_DEFAULTS[i] + '" style="padding:0">' +
+      '<span id="bandVal' + i + '" class="note" style="text-align:right"></span>';
+    host.appendChild(row);
+    row.querySelector("input").addEventListener("input", () => refreshBandLabels());
+    row.querySelector("input").addEventListener("change", run);
+  }
+})();
+function bandWeights() {
+  return BAND_DEFAULTS.map((_, i) => parseFloat($("band" + i).value));
+}
+function refreshBandLabels(naMax) {
+  const w = bandWeights(), tot = w.reduce((a, b) => a + b, 0) || 1;
+  for (let i = 0; i < 5; i++) {
+    const hi = BAND_EDGES[i + 1] === Infinity
+      ? (naMax ? naMax.toFixed(2) : "max") : BAND_EDGES[i + 1].toFixed(2);
+    $("bandLabel" + i).textContent =
+      "NA " + BAND_EDGES[i].toFixed(2) + " – " + hi;
+    $("bandVal" + i).textContent = (100 * w[i] / tot).toFixed(0) + "% of power";
+  }
+}
+function setBands(values) {
+  values.forEach((v, i) => { $("band" + i).value = v; });
+  refreshBandLabels(); run();
+}
+function refreshLaunchPanels() {
+  const modes = $("launchType").value === "modes";
+  $("modeBands").style.display = modes ? "block" : "none";
+  $("gaussPanel").style.display = modes ? "none" : "block";
+}
+$("launchType").addEventListener("change", () => { refreshLaunchPanels(); run(); });
+$("presetLowNA").addEventListener("click", () => setBands([60, 25, 10, 4, 1]));
+$("presetEqualNA").addEventListener("click", () => setBands([20, 20, 20, 20, 20]));
+$("presetHighNA").addEventListener("click", () => setBands([5, 10, 20, 30, 35]));
+refreshBandLabels(); refreshLaunchPanels();
+
 function run() {
   const p = readParams();
   $("status").textContent = "running…";
   setTimeout(() => {
     const t0 = performance.now();
+    if ($("launchType").value === "modes") {
+      const w = bandWeights();
+      const bands = w.map((weight, i) => ({
+        naLo: BAND_EDGES[i],
+        naHi: BAND_EDGES[i + 1] === Infinity ? 1e9 : BAND_EDGES[i + 1],
+        weight
+      }));
+      const launch = buildModeLaunch(p, bands, 48);
+      p.launchField = launch.field;
+      refreshBandLabels(launch.naMax);
+      $("modeInfo").textContent = launch.totalModes + " guided modes · V = " +
+        launch.V.toFixed(0) + " · NA max = " + launch.naMax.toFixed(2);
+      const highFrac = launch.bandInfo.slice(3)
+        .reduce((a, b) => a + b.powerFrac, 0);
+      const mw = $("modeWarn");
+      if (highFrac > 0.2) {
+        mw.style.display = "block";
+        mw.textContent = Math.round(100 * highFrac) +
+          "% of the power is in NA > 0.35 modes: paraxial BPM is only " +
+          "qualitative there, but those modes are stripped almost completely " +
+          "either way — the remaining power is set by the low-NA share.";
+      } else mw.style.display = "none";
+    } else {
+      $("modeInfo").textContent = "";
+    }
     const r = solveBPM(p);
     $("mStrip").textContent = r.stripDb.toFixed(2);
     $("mRemain").textContent = r.remainPct.toFixed(2);
@@ -409,9 +608,11 @@ function run() {
 
 $("run").addEventListener("click", run);
 $("presetClad").addEventListener("click", () => {
+  $("launchType").value = "gaussian"; refreshLaunchPanels();
   $("launchOffset").value = 100; $("launchWidth").value = 60; $("launchAngle").value = 2; run();
 });
 $("presetCore").addEventListener("click", () => {
+  $("launchType").value = "gaussian"; refreshLaunchPanels();
   $("launchOffset").value = 0; $("launchWidth").value = 8; $("launchAngle").value = 0; run();
 });
 run();
