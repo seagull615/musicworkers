@@ -77,7 +77,8 @@
       depth and wall slope angle (10–30° from the tube axis, no right angles):
       the glass radius ramps down over depth/tan(angle), plateaus at
       cladding radius − depth, and ramps back up. Outside the glass is air
-      everywhere.
+      everywhere. Drag a red plateau (or use its depth slider) to change depth
+      with the mouse; enter each wall slope angle numerically.
     </p>
     <div id="grooveDiagram" style="margin:6px 0 2px"></div>
     <div class="axis"><span>z = 0 (input)</span><span>vertical scale exaggerated · <span style="color:#ff5c5c;font-weight:700">red = flat groove-bottom plateau</span></span><span>z = 8 cm (output)</span></div>
@@ -115,15 +116,9 @@
       <span id="modeInfo" class="note"></span>
     </div>
     <div id="modeBands" style="margin-top:14px">
-      <p class="note" style="margin:0 0 10px">Power proportion by mode NA — low NA on the left, high NA on the right.
-      Sliders are normalised to 100%. Modes are the guided modes of the inner cladding
-      (n = n_cladding) against the outer cladding (default air), from the slab characteristic equation.</p>
-      <div id="bandRows"></div>
-      <div class="row">
-        <button class="ghost" id="presetLowNA">Low-NA heavy</button>
-        <button class="ghost" id="presetEqualNA">Equal bands</button>
-        <button class="ghost" id="presetHighNA">High-NA heavy</button>
-      </div>
+      <p class="note" style="margin:0">Fixed source: <b>NA 0–0.1 : NA 0.1–0.2 = 50 : 50</b>
+      by input power, with no power launched above NA 0.2. Modes are the guided modes
+      of the inner cladding (n = n_cladding) against air, from the slab characteristic equation.</p>
       <p id="modeWarn" class="warn" style="display:none;margin:10px 0 0"></p>
     </div>
     <div id="gaussPanel" style="display:none;margin-top:14px">
@@ -772,11 +767,15 @@ const N_GROOVES = 8, DEPTH_DEFAULT = 25;
   const host = $("depthRows");
   for (let i = 0; i < N_GROOVES; i++) {
     const div = document.createElement("div");
-    div.innerHTML = "<label>GROOVE " + (i + 1) + " DEPTH µm / ANGLE °</label>" +
-      '<div style="display:flex;gap:6px">' +
-      '<input id="depth' + i + '" type="number" step="1" min="0" value="' +
-      DEPTH_DEFAULT + '">' +
-      '<input id="angle' + i + '" type="number" step="1" min="10" max="30" value="20">' +
+    div.innerHTML = "<label>GROOVE " + (i + 1) +
+      " DEPTH (mouse) / ANGLE ° (number)</label>" +
+      '<div style="display:grid;grid-template-columns:1fr 132px 72px;gap:8px;align-items:center">' +
+      '<input id="depth' + i + '" type="range" step="1" min="0" max="100" value="' +
+      DEPTH_DEFAULT + '" aria-label="Groove ' + (i + 1) + ' depth in micrometres" ' +
+      'style="padding:0;width:100%">' +
+      '<span id="depthVal' + i + '" class="note" style="white-space:nowrap"></span>' +
+      '<input id="angle' + i + '" type="number" step="1" min="10" max="30" value="20" ' +
+      'aria-label="Groove ' + (i + 1) + ' wall angle in degrees">' +
       "</div>";
     host.appendChild(div);
     div.querySelectorAll("input").forEach(inp =>
@@ -785,12 +784,50 @@ const N_GROOVES = 8, DEPTH_DEFAULT = 25;
 })();
 function grooveDepthsUm() {
   return Array.from({length: N_GROOVES}, (_, i) =>
-    Math.max(0, parseFloat($("depth" + i).value) || 0));
+    Math.min(100, Math.max(0, parseFloat($("depth" + i).value) || 0)));
 }
 function grooveAnglesDeg() {
   return Array.from({length: N_GROOVES}, (_, i) =>
     Math.min(30, Math.max(10, parseFloat($("angle" + i).value) || 20)));
 }
+function updateDepthReadouts() {
+  const cladDiaUm = num("cladDia");
+  grooveDepthsUm().forEach((depth, i) => {
+    $("depthVal" + i).textContent = depth.toFixed(0) + " µm · Ø" +
+      Math.max(0, cladDiaUm - 2 * depth).toFixed(0) + " µm";
+  });
+}
+function setGrooveDepth(i, depthUm) {
+  $("depth" + i).value = Math.min(100, Math.max(0, Math.round(depthUm)));
+  refreshGrooveDiagram();
+}
+let depthDrag = null;
+function attachDepthDragHandlers() {
+  document.querySelectorAll("[data-depth-drag]").forEach(el => {
+    el.addEventListener("pointerdown", ev => {
+      const i = parseInt(el.getAttribute("data-depth-drag"), 10);
+      const sign = parseFloat(el.getAttribute("data-depth-sign")) || 1;
+      const svg = el.closest("svg");
+      const rect = svg.getBoundingClientRect();
+      const viewBoxH = parseFloat(el.getAttribute("data-viewbox-height"));
+      const umPerSvgUnit = parseFloat(el.getAttribute("data-um-per-svg-unit"));
+      depthDrag = {
+        i, sign, startY: ev.clientY,
+        startDepth: grooveDepthsUm()[i],
+        umPerClientPx: umPerSvgUnit * viewBoxH / Math.max(1, rect.height)
+      };
+      ev.preventDefault();
+    });
+  });
+}
+window.addEventListener("pointermove", ev => {
+  if (!depthDrag) return;
+  const dy = ev.clientY - depthDrag.startY;
+  setGrooveDepth(depthDrag.i,
+    depthDrag.startDepth + depthDrag.sign * dy * depthDrag.umPerClientPx);
+});
+window.addEventListener("pointerup", () => { depthDrag = null; });
+window.addEventListener("pointercancel", () => { depthDrag = null; });
 function grooveSegments(p) {
   const depths = (p.grooves && p.grooves.depths) || [];
   const segLen = p.total / (2 * Math.max(1, depths.length));
@@ -849,10 +886,16 @@ function refreshGrooveDiagram() {
   for (const g of plateaus) {
     if (g.depth <= 0 || g.plateauLength <= 0) continue;
     for (const sign of [1, -1]) {
-      svg += '<line x1="' + X(g.plateauZ0).toFixed(1) + '" y1="' +
-        Y(sign * g.radius * 1e6).toFixed(1) + '" x2="' + X(g.plateauZ1).toFixed(1) +
-        '" y2="' + Y(sign * g.radius * 1e6).toFixed(1) +
-        '" stroke="#ff5c5c" stroke-width="5" stroke-linecap="round"/>';
+      const y = Y(sign * g.radius * 1e6).toFixed(1);
+      const dragAttrs = ' data-depth-drag="' + g.index + '" data-depth-sign="' + sign +
+        '" data-viewbox-height="' + H + '" data-um-per-svg-unit="' +
+        (yMaxUm / (plotH / 2)).toFixed(6) + '" style="cursor:ns-resize"';
+      svg += '<line x1="' + X(g.plateauZ0).toFixed(1) + '" y1="' + y +
+        '" x2="' + X(g.plateauZ1).toFixed(1) + '" y2="' + y +
+        '" stroke="transparent" stroke-width="18" stroke-linecap="round"' + dragAttrs + '/>' +
+        '<line x1="' + X(g.plateauZ0).toFixed(1) + '" y1="' + y +
+        '" x2="' + X(g.plateauZ1).toFixed(1) + '" y2="' + y +
+        '" stroke="#ff5c5c" stroke-width="5" stroke-linecap="round" pointer-events="none"/>';
     }
   }
   const first = plateaus.find(g => g.depth > 0 && g.plateauLength > 0);
@@ -905,10 +948,16 @@ function refreshGrooveDiagram() {
     '" height="' + (ZY(-coreUm) - ZY(coreUm)).toFixed(1) + '" fill="#fbbf24" opacity="0.9"/>';
   if (g.depth > 0 && g.plateauLength > 0) {
     for (const sign of [1, -1]) {
-      zoom += '<line x1="' + ZX(g.plateauZ0).toFixed(1) + '" y1="' +
-        ZY(sign * g.radius * 1e6).toFixed(1) + '" x2="' + ZX(g.plateauZ1).toFixed(1) +
-        '" y2="' + ZY(sign * g.radius * 1e6).toFixed(1) +
-        '" stroke="#ff5c5c" stroke-width="7" stroke-linecap="round"/>';
+      const y = ZY(sign * g.radius * 1e6).toFixed(1);
+      const dragAttrs = ' data-depth-drag="' + g.index + '" data-depth-sign="' + sign +
+        '" data-viewbox-height="' + ZH + '" data-um-per-svg-unit="' +
+        (yMaxUm / (zPlotH / 2)).toFixed(6) + '" style="cursor:ns-resize"';
+      zoom += '<line x1="' + ZX(g.plateauZ0).toFixed(1) + '" y1="' + y +
+        '" x2="' + ZX(g.plateauZ1).toFixed(1) + '" y2="' + y +
+        '" stroke="transparent" stroke-width="22" stroke-linecap="round"' + dragAttrs + '/>' +
+        '<line x1="' + ZX(g.plateauZ0).toFixed(1) + '" y1="' + y +
+        '" x2="' + ZX(g.plateauZ1).toFixed(1) + '" y2="' + y +
+        '" stroke="#ff5c5c" stroke-width="7" stroke-linecap="round" pointer-events="none"/>';
     }
     const cx = ZX((g.plateauZ0 + g.plateauZ1) / 2);
     zoom += '<text x="' + cx.toFixed(1) + '" y="26" fill="#ff8585" font-size="17" ' +
@@ -943,6 +992,8 @@ function refreshGrooveDiagram() {
     (g.depth * 1e6).toFixed(0) + " µm, wall " + g.angleDeg.toFixed(0) +
     "°, ramp " + (g.ramp * 1e6).toFixed(0) + " µm each side, plateau " +
     (g.plateauLength * 1e3).toFixed(3) + " mm (vertical scale exaggerated)";
+  updateDepthReadouts();
+  attachDepthDragHandlers();
 }
 function setDepths(values) {
   values.forEach((v, i) => { $("depth" + i).value = v; });
@@ -958,40 +1009,13 @@ $("grooveZoomSelect").addEventListener("change", refreshGrooveDiagram);
   $(id).addEventListener("input", refreshGrooveDiagram));
 refreshGrooveDiagram();
 
-// ---- NA band panel ----
+// ---- fixed NA source ----
+// The source is intentionally not adjustable: half of the input power is in
+// NA 0-0.1 modes and half is in NA 0.1-0.2 modes.
 const BAND_EDGES = [0, 0.1, 0.2, 0.35, 0.6, Infinity];
-const BAND_DEFAULTS = [40, 30, 15, 10, 5];
-(function buildBandRows() {
-  const host = $("bandRows");
-  for (let i = 0; i < 5; i++) {
-    const row = document.createElement("div");
-    row.style.cssText = "display:grid;grid-template-columns:170px 1fr 90px;gap:12px;align-items:center;margin:6px 0";
-    row.innerHTML =
-      '<span id="bandLabel' + i + '" class="note"></span>' +
-      '<input id="band' + i + '" type="range" min="0" max="100" step="1" value="' +
-        BAND_DEFAULTS[i] + '" style="padding:0">' +
-      '<span id="bandVal' + i + '" class="note" style="text-align:right"></span>';
-    host.appendChild(row);
-    row.querySelector("input").addEventListener("input", () => refreshBandLabels());
-    row.querySelector("input").addEventListener("change", run);
-  }
-})();
+const BAND_WEIGHTS = [50, 50, 0, 0, 0];
 function bandWeights() {
-  return BAND_DEFAULTS.map((_, i) => parseFloat($("band" + i).value));
-}
-function refreshBandLabels(naMax) {
-  const w = bandWeights(), tot = w.reduce((a, b) => a + b, 0) || 1;
-  for (let i = 0; i < 5; i++) {
-    const hi = BAND_EDGES[i + 1] === Infinity
-      ? (naMax ? naMax.toFixed(2) : "max") : BAND_EDGES[i + 1].toFixed(2);
-    $("bandLabel" + i).textContent =
-      "NA " + BAND_EDGES[i].toFixed(2) + " – " + hi;
-    $("bandVal" + i).textContent = (100 * w[i] / tot).toFixed(0) + "% of power";
-  }
-}
-function setBands(values) {
-  values.forEach((v, i) => { $("band" + i).value = v; });
-  refreshBandLabels(); run();
+  return BAND_WEIGHTS.slice();
 }
 function refreshLaunchPanels() {
   const modes = $("launchType").value === "modes";
@@ -999,10 +1023,7 @@ function refreshLaunchPanels() {
   $("gaussPanel").style.display = modes ? "none" : "block";
 }
 $("launchType").addEventListener("change", () => { refreshLaunchPanels(); run(); });
-$("presetLowNA").addEventListener("click", () => setBands([60, 25, 10, 4, 1]));
-$("presetEqualNA").addEventListener("click", () => setBands([20, 20, 20, 20, 20]));
-$("presetHighNA").addEventListener("click", () => setBands([5, 10, 20, 30, 35]));
-refreshBandLabels(); refreshLaunchPanels();
+refreshLaunchPanels();
 
 
 // ---- output spectrum + per-mode eta scan ----
@@ -1116,7 +1137,6 @@ function run() {
       }));
       const launch = buildModeLaunch(p, bands, 48);
       p.launchField = launch.field;
-      refreshBandLabels(launch.naMax);
       $("modeInfo").textContent = launch.totalModes + " guided modes · V = " +
         launch.V.toFixed(0) + " · NA max = " + launch.naMax.toFixed(2);
       const highFrac = launch.bandInfo.slice(3)
